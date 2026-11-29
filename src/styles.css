@@ -3437,3 +3437,12 @@ body:has(.hot-seat-shell) .mobile-bottom-nav{display:none!important}
 .circle-panda-ad-inner small{display:block;margin-top:3px;font-size:9px;color:#77897b;text-transform:capitalize;}
 .circle-panda-ad-slot.compact{padding:9px 12px;margin:10px 0;min-height:55px;border-radius:10px;}
 .circle-panda-ad-slot.compact .circle-panda-ad-inner{min-height:27px;}
+
+/* Daily reward claim screen: keep both sponsored placements visible without trapping small screens. */
+.daily-login-modal{max-height:calc(100dvh - 28px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.daily-login-modal>.circle-panda-ad-slot{flex-shrink:0;text-align:left}
+.daily-login-modal>.circle-panda-ad-slot.compact{margin:5px 0 10px}
+.daily-login-modal .daily-login-earned{min-width:128px}
+.daily-login-modal .daily-streak-day.today{border-color:#f4d875;background:linear-gradient(150deg,#d6b64d35,#ffffff08);box-shadow:0 0 0 1px #d6b64d22,inset 0 0 14px #d6b64d12}
+.daily-login-modal .daily-streak-day.today em{font-size:.48rem;font-style:normal;font-weight:900;letter-spacing:.05em;color:#f8df8a}
+@media(max-height:680px){.daily-login-modal{padding:17px 16px;border-radius:20px}.daily-login-modal .daily-game-big-icon{font-size:2.6rem;margin:0 0 6px}.daily-login-modal .daily-login-earned{margin:2px auto 6px;padding:8px 18px;font-size:1.35rem}.daily-login-modal .daily-streak-strip{margin:8px 0}.daily-login-modal p{margin:8px 0;font-size:.86rem}}
