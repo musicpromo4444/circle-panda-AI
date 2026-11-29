@@ -110,6 +110,19 @@ begin
  if v_key in ('guess_sponsor','panda_cup_shuffle','panda_target','panda_puzzle') and not coalesce(v_attempt.challenge_solved,false) then
   raise exception 'Solve today’s challenge correctly before claiming its reward';
  end if;
+ if v_key not in ('coin_drop','panda_slots') and coalesce(v_attempt.action_count,0)<1 then
+  raise exception 'Play the activity round before claiming its reward';
+ end if;
+ if v_key='coin_drop' and not exists(
+  select 1 from public.daily_coin_drop_sessions d
+  where d.user_id=v_uid and d.cycle_start_date=v_start and d.day_number=v_day
+    and d.completed_at is not null and d.active=false
+ ) then raise exception 'Finish the full Coin Drop round before claiming the activity reward'; end if;
+ if v_key='panda_slots' and not exists(
+  select 1 from public.daily_panda_slots_sessions d
+  where d.user_id=v_uid and d.cycle_start_date=v_start and d.day_number=v_day
+    and d.completed_at is not null
+ ) then raise exception 'Finish the full Panda Slots round before claiming the activity reward'; end if;
  v_reward:=greatest(0,coalesce(v_reward,0));
  update public.user_daily_activity_attempts set completed_at=now() where id=v_attempt.id;
  insert into public.user_daily_activity_completions(user_id,cycle_start_date,day_number,activity_key,reward_bc)
