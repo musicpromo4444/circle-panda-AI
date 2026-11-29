@@ -745,6 +745,9 @@ export default function App() {
     setNotice(error ? error.message : 'You have signed out.');
   }
 
+  const publicSecretUsername = new URLSearchParams(window.location.search).get('secretpage');
+  if (publicSecretUsername) return <PublicPandaSecretPage username={publicSecretUsername} />;
+
   if (!session) {
     return <main className="auth-screen">
       <div className="auth-orbit orbit-one" /><div className="auth-orbit orbit-two" />
@@ -2105,6 +2108,15 @@ function WalletPandaCoin() { return <span className="wallet-store-coin-token"><P
 
 
 
+function PublicPandaSecretPage({username}:{username:string}) {
+ const [page,setPage]=useState<{username:string;display_name:string}|null>(null);
+ const [body,setBody]=useState('');
+ const [loading,setLoading]=useState(true),[sending,setSending]=useState(false),[notice,setNotice]=useState('');
+ useEffect(()=>{let alive=true;(async()=>{if(!supabase){setNotice('This page is temporarily unavailable.');setLoading(false);return;}const {data,error}=await supabase.rpc('get_public_panda_secret_page',{p_username:username});if(!alive)return;if(error)setNotice(error.message);else if(data?.[0])setPage(data[0]);else setNotice('This secret profile could not be found.');setLoading(false);})();return()=>{alive=false};},[username]);
+ async function send(e:FormEvent<HTMLFormElement>){e.preventDefault();if(!supabase||!page||!body.trim()||sending)return;setSending(true);setNotice('');const {error}=await supabase.rpc('submit_public_panda_secret',{p_username:page.username,p_body:body.trim()});if(error)setNotice(error.message);else{setBody('');setNotice('Your anonymous message has been sent.');}setSending(false);}
+ return <main className="public-secret-screen"><section className="public-secret-card"><div className="public-secret-mark">🐼</div><p className="eyebrow">CIRCLE PANDA · SECRET PROFILE</p>{loading?<h1>Opening secret profile…</h1>:page?<><h1>Send a secret to <span>{page.display_name}</span></h1><p>Your message is anonymous. The recipient will not see who sent it.</p><form onSubmit={send}><label>Your anonymous message<textarea value={body} maxLength={1000} rows={6} required onChange={e=>setBody(e.target.value)} placeholder="Write your secret message…"/></label><small>{body.length}/1000 characters</small><button className="primary-button full" type="submit" disabled={sending||!body.trim()}>{sending?'Sending…':'Send anonymously'}</button></form></>:<h1>Secret profile unavailable</h1>}{notice&&<div className="notice inline-notice">{notice}</div>}<a href="/" className="public-secret-home">Circle Panda</a></section></main>;
+}
+
 type ProfileEditRow = { id:string; username:string|null; display_name:string|null; avatar_url:string|null; country:string|null; state:string|null; area:string|null; date_of_birth:string|null; gender:string|null; bio:string|null; address_line:string|null; is_vip:boolean|null; vip_expires_at:string|null };
 function ProfileFeature({ userId }: { userId:string }) {
  const [profile,setProfile]=useState<ProfileEditRow|null>(null),[draft,setDraft]=useState({username:'',display_name:'',country:'',state:'',area:'',date_of_birth:'',gender:'',bio:'',address_line:''});
@@ -2113,14 +2125,14 @@ function ProfileFeature({ userId }: { userId:string }) {
  const [received,setReceived]=useState<Array<{id:string;body:string;created_at:string}>>([]),[sent,setSent]=useState<Array<{id:string;body:string;created_at:string}>>([]);
 
  async function load(){if(!supabase){setLoading(false);return;}setLoading(true);
-  const [p,r,rec,snd]=await Promise.all([supabase.rpc('get_my_profile_private'),supabase.from('user_roles').select('role').eq('user_id',userId).eq('role','admin').maybeSingle(),supabase.from('panda_secrets').select('id,body,created_at').eq('recipient_id',userId).order('created_at',{ascending:false}).limit(100),supabase.from('panda_secrets').select('id,body,created_at').eq('sender_id',userId).order('created_at',{ascending:false}).limit(100)]);
+  const [p,r,rec,snd]=await Promise.all([supabase.rpc('get_my_profile_private'),supabase.from('user_roles').select('role').eq('user_id',userId).eq('role','admin').maybeSingle(),supabase.from('panda_secrets').select('id,body,created_at').eq('recipient_id',userId).order('created_at',{ascending:false}).limit(100),supabase.rpc('get_my_panda_secret_sent')]);
   if(p.data){const row=p.data as ProfileEditRow;setProfile(row);setDraft({username:row.username||'',display_name:row.display_name||'',country:row.country||'',state:row.state||'',area:row.area||'',date_of_birth:row.date_of_birth||'',gender:row.gender||'',bio:row.bio||'',address_line:row.address_line||''});}
   setAdmin(Boolean(r.data));if(rec.error||snd.error)setNotice((rec.error||snd.error)?.message||'');else{setReceived((rec.data||[]) as typeof received);setSent((snd.data||[]) as typeof sent);}setLoading(false);}
  useEffect(()=>{void load();},[userId]);
  async function save(e:FormEvent<HTMLFormElement>){e.preventDefault();if(!supabase||saving)return;if(draft.username.trim().length>30||draft.bio.length>500){setNotice('Username must be 30 characters or fewer and bio must be 500 characters or fewer.');return;}setSaving(true);setNotice('');
   const payload={username:draft.username.trim()||null,display_name:draft.display_name.trim()||null,country:draft.country.trim()||null,state:draft.state.trim()||null,area:draft.area.trim()||null,date_of_birth:draft.date_of_birth||null,gender:draft.gender||null,bio:draft.bio.trim()||null,address_line:draft.address_line.trim()||null,updated_at:new Date().toISOString()};
   const {error}=await supabase.from('profiles').update(payload).eq('id',userId);if(error)setNotice(error.message);else{setProfile(current=>current?({...current,...payload}):current);setNotice('Your profile has been saved.');setEditOpen(false);}setSaving(false);}
- async function sendSecret(){if(!supabase||!secretDraft.trim()||!recipientUsername.trim()){setNotice('Enter the recipient username and secret message.');return;}const {data:recipient,error:findErr}=await supabase.from('profiles').select('id').eq('username',recipientUsername.trim()).maybeSingle();if(findErr||!recipient){setNotice('Username not found.');return;}const {error}=await supabase.from('panda_secrets').insert({recipient_id:recipient.id,sender_id:userId,body:secretDraft.trim(),secret_type:'received'});if(error)setNotice(error.message);else{setSecretDraft('');setNotice('Sent anonymously. The recipient cannot see your identity.');await load();}}
+ async function sendSecret(){if(!supabase||!secretDraft.trim()||!recipientUsername.trim()){setNotice('Enter the recipient username and secret message.');return;}const {error}=await supabase.rpc('send_panda_secret_authenticated',{p_username:recipientUsername.trim(),p_body:secretDraft.trim()});if(error)setNotice(error.message);else{setSecretDraft('');setNotice('Sent anonymously. Your identity is hidden from the recipient.');await load();}}
  const vip=Boolean(profile?.is_vip&&(!profile.vip_expires_at||new Date(profile.vip_expires_at).getTime()>Date.now()));
  const shareUrl=typeof window!=='undefined'&&draft.username?window.location.origin+'/?secretpage='+encodeURIComponent(draft.username):'';
  function exportData(){const blob=new Blob([JSON.stringify({profile:draft,receivedSecrets:received,sentSecrets:sent},null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='circle-panda-my-data.json';link.click();URL.revokeObjectURL(url);}
