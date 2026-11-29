@@ -1012,11 +1012,14 @@ function MessagesFeature({ userId }: { userId: string }) {
     if (!supabase) return;
     setOpenConversation(conversationId);
     setLastMessageSender(previous => ({ ...previous, [conversationId]: userId }));
-    const { data, error } = await supabase.from('messages')
-      .select('id,conversation_id,sender_id,body,created_at')
-      .eq('conversation_id', conversationId).order('created_at', { ascending: true }).limit(200);
-    if (error) setMessageNotice(error.message);
-    else setMessages((data ?? []) as ChatMessage[]);
+    const [messageResult, readResult] = await Promise.all([
+      supabase.from('messages').select('id,conversation_id,sender_id,body,created_at')
+        .eq('conversation_id', conversationId).order('created_at', { ascending: true }).limit(200),
+      supabase.rpc('mark_direct_thread_read', { p_thread_id: conversationId }),
+    ]);
+    if (messageResult.error) setMessageNotice(messageResult.error.message);
+    else setMessages((messageResult.data ?? []) as ChatMessage[]);
+    if (readResult.error) setMessageNotice(current => current || 'Messages opened, but read status could not be updated: ' + readResult.error.message);
   }
 
   useEffect(() => { void loadRequests(); }, [userId]);
