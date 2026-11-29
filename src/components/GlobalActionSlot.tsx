@@ -42,6 +42,8 @@ const DEFAULT: Draft = {
   description:'Games, daily challenges and rewards', action_type:'navigate', destination:'DailyActivities',
   popup_title:'Daily Activities', popup_body:'Open today’s activity, read its instructions, and complete the challenge to take part.', target_url:''
 };
+const DEFAULT_CONFIG: SlotConfig = { slot_key:'primary', ...DEFAULT, target_url:null };
+const ALLOWED_DESTINATIONS = new Set<SectionName>(['Confessions','Crush','Dating','Events','Groups','Messages','HotSeat','DailyActivities','VIP','Wallet']);
 const DESTINATIONS: Array<{value:SectionName;label:string}> = [
   {value:'HotSeat',label:'Hot Seat'}, {value:'DailyActivities',label:'Daily Activities / Games'},
   {value:'Confessions',label:'Confessions'}, {value:'Dating',label:'Dating'}, {value:'Events',label:'Events'},
@@ -56,7 +58,7 @@ const asDraft = (row: SlotConfig): Draft => ({
 export default function GlobalActionSlot({ isAdmin, section, onNavigate }: {
   isAdmin:boolean; section:string; onNavigate:(section:SectionName)=>void;
 }) {
-  const [config,setConfig] = useState<SlotConfig|null>(null);
+  const [config,setConfig] = useState<SlotConfig>(DEFAULT_CONFIG);
   const [draft,setDraft] = useState<Draft>(DEFAULT);
   const [popup,setPopup] = useState(false);
   const [saving,setSaving] = useState(false);
@@ -64,13 +66,13 @@ export default function GlobalActionSlot({ isAdmin, section, onNavigate }: {
   const [notice,setNotice] = useState('');
 
   async function load() {
-    if (!supabase) { setLoading(false); setNotice('Supabase is not configured.'); return; }
+    if (!supabase) { setConfig(DEFAULT_CONFIG); setDraft(DEFAULT); setLoading(false); return; }
     const {data,error} = await supabase.from('global_action_slot').select('*').eq('slot_key','primary').maybeSingle();
-    if (error) setNotice(error.message);
+    if (error) { setConfig(DEFAULT_CONFIG); setDraft(DEFAULT); setNotice('Using the default Daily Activities shortcut until settings can be loaded.'); }
     else if (data) {
       const row = (Array.isArray(data) ? data[0] : data) as SlotConfig;
       setConfig(row); setDraft(asDraft(row));
-    }
+    } else { setConfig(DEFAULT_CONFIG); setDraft(DEFAULT); }
     setLoading(false);
   }
   useEffect(() => {
@@ -106,18 +108,22 @@ export default function GlobalActionSlot({ isAdmin, section, onNavigate }: {
     });
     if (error) setNotice(error.message);
     else {
-      const row = (Array.isArray(data) ? data[0] : data) as SlotConfig;
+      const row = (Array.isArray(data) ? data[0] : data) as SlotConfig | null;
+      if (!row) throw new Error('The server did not return the saved icon settings.');
       setConfig(row); setDraft(asDraft(row)); setNotice('Universal action icon saved. It will update across the app.');
     }
     setSaving(false);
   }
 
+  function navigateToConfiguredDestination() {
+    const destination = config.destination || config.action_key;
+    if (ALLOWED_DESTINATIONS.has(destination as SectionName)) onNavigate(destination as SectionName);
+    else onNavigate('DailyActivities');
+  }
+
   function activate() {
-    if (!config?.enabled) return;
-    if (config.action_type === 'navigate') {
-      onNavigate((config.destination || config.action_key) as SectionName);
-      return;
-    }
+    if (!config.enabled) return;
+    if (config.action_type === 'navigate') { navigateToConfiguredDestination(); return; }
     setPopup(true);
   }
   function continueAction() {
@@ -127,7 +133,7 @@ export default function GlobalActionSlot({ isAdmin, section, onNavigate }: {
       setPopup(false);
       return;
     }
-    onNavigate((config.destination || config.action_key) as SectionName);
+    navigateToConfiguredDestination();
     setPopup(false);
   }
 
@@ -155,9 +161,11 @@ export default function GlobalActionSlot({ isAdmin, section, onNavigate }: {
         <button className="primary-button" type="submit" disabled={saving}>{saving?'Saving…':'Save universal icon settings'} <span>✓</span></button>
       </form>}
     </section>}
-    {showFloating && config && typeof document !== 'undefined' && createPortal(
-      <button type="button" className="global-action-float" onClick={activate} aria-label={config.label} title={config.description}>
-        <span className="global-action-float-icon" aria-hidden="true">{config.icon}</span>
+    {showFloating && typeof document !== 'undefined' && createPortal(
+      <button type="button" className="global-action-float" onClick={activate} aria-label={`${config.label}: ${config.description}`} title={config.description}>
+        <span className="global-action-float-icon" aria-hidden="true">{config.icon || '🎯'}</span>
+        <span className="global-action-float-copy"><strong>{config.label || 'DAILY ACTIVITIES'}</strong><small>{config.description || 'Games, daily challenges and rewards'}</small></span>
+        <span className="global-action-float-arrow" aria-hidden="true">→</span>
       </button>,
       document.body
     )}
