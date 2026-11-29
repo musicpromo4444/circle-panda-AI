@@ -3362,3 +3362,20 @@ body:has(.hot-seat-shell) .mobile-bottom-nav{display:none!important}
   .group-chat-history{padding:13px 10px!important}
   .group-chat-composer{padding:9px 9px calc(9px + env(safe-area-inset-bottom,0px))!important}
 }
+
+/* Circle Panda profile completion */
+.profile-tab-row{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}
+.profile-cosmetics-card,.profile-secret-share,.profile-setting-row{border:1px solid var(--border-color,rgba(255,255,255,.12));border-radius:16px;padding:14px;margin:12px 0;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.profile-cosmetics-card p,.profile-setting-row p{margin:5px 0 0;opacity:.72;font-size:.9rem}
+.profile-avatar-picker{display:grid;grid-template-columns:repeat(6,minmax(36px,1fr));gap:8px;width:100%;margin-top:12px}
+.profile-avatar-picker button{font-size:1.5rem;border-radius:12px;border:1px solid var(--border-color,rgba(255,255,255,.12));background:transparent;padding:8px;cursor:pointer}
+.profile-avatar-picker button.selected-avatar{outline:2px solid #58a8ff;background:rgba(74,144,226,.16)}
+.profile-secret-page textarea,.profile-secret-page input{width:100%;box-sizing:border-box}
+.profile-secret-share{display:grid;align-items:start;width:100%;box-sizing:border-box}
+.profile-secret-share code{word-break:break-all;opacity:.85}
+.profile-secret-card{border:1px solid var(--border-color,rgba(255,255,255,.12));border-radius:14px;padding:14px;margin:10px 0}
+.profile-secret-card p{white-space:pre-wrap;overflow-wrap:anywhere}
+.profile-secret-card small{opacity:.65}
+.profile-setting-row{align-items:center}
+.profile-setting-row>div{flex:1;min-width:160px}
+@media(max-width:520px){.profile-tab-row>*{flex:1 1 auto}.profile-avatar-picker{grid-template-columns:repeat(4,minmax(36px,1fr))}}
