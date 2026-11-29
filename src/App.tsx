@@ -2188,7 +2188,41 @@ function ProfileFeature({ userId }: { userId:string }) {
  async function sendSecret(){if(!supabase||!secretDraft.trim()||!recipientUsername.trim()){setNotice('Enter the recipient username and secret message.');return;}const {error}=await supabase.rpc('send_panda_secret_authenticated',{p_username:recipientUsername.trim(),p_body:secretDraft.trim()});if(error)setNotice(error.message);else{setSecretDraft('');setNotice('Sent anonymously. Your identity is hidden from the recipient.');await load();}}
  const vip=Boolean(profile?.is_vip&&(!profile.vip_expires_at||new Date(profile.vip_expires_at).getTime()>Date.now()));
  const shareUrl=typeof window!=='undefined'&&draft.username?window.location.origin+'/?secretpage='+encodeURIComponent(draft.username):'';
- function exportData(){const blob=new Blob([JSON.stringify({exportedAt:new Date().toISOString(),profile:draft,wallet:profileWallet,receivedSecrets:received,sentSecrets:sent,blockedUsers},null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='circle-panda-my-data.json';link.click();URL.revokeObjectURL(url);}
+ async function exportData(){if(!supabase||deleting)return;setNotice('Preparing your account data export…');
+  const {data:members,error:memberError}=await supabase.from('conversation_members').select('conversation_id').eq('user_id',userId);
+  if(memberError){setNotice('Your export could not be prepared: '+memberError.message);return;}
+  const conversationIds=[...new Set((members??[]).map(row=>row.conversation_id as string))];
+  const requests=[
+   supabase.from('feed_posts').select('*').eq('author_id',userId).limit(5000),
+   supabase.from('post_comments').select('*').eq('author_id',userId).limit(5000),
+   supabase.from('post_reactions').select('*').eq('user_id',userId).limit(5000),
+   supabase.from('dating_profiles').select('*').eq('user_id',userId).limit(100),
+   supabase.from('events').select('*').eq('creator_id',userId).limit(5000),
+   supabase.from('event_attendees').select('*').eq('user_id',userId).limit(5000),
+   supabase.from('group_members').select('*').eq('user_id',userId).limit(5000),
+   supabase.from('message_requests').select('*').or('sender_id.eq.'+userId+',recipient_id.eq.'+userId).limit(5000),
+   supabase.from('wallet_transactions').select('*').eq('user_id',userId).limit(5000),
+   supabase.from('notifications').select('*').eq('user_id',userId).limit(5000),
+   supabase.from('user_blocks').select('*').eq('blocker_id',userId).limit(5000),
+   supabase.from('crush_posts').select('*').eq('user_id',userId).limit(5000),
+   supabase.from('crush_votes').select('*').eq('user_id',userId).limit(5000),
+   supabase.from('crush_reactions').select('*').eq('user_id',userId).limit(5000),
+   supabase.from('crush_comments').select('*').eq('user_id',userId).limit(5000),
+   supabase.from('wallet_accounts').select('*').eq('user_id',userId).maybeSingle(),
+   supabase.from('user_xp').select('*').eq('user_id',userId).maybeSingle(),
+   conversationIds.length?supabase.from('messages').select('*').in('conversation_id',conversationIds).limit(5000):Promise.resolve({data:[],error:null}),
+   supabase.from('conversation_members').select('*').eq('user_id',userId).limit(5000)
+  ];
+  const results=await Promise.all(requests);
+  const failed=results.find(result=>result.error);
+  if(failed?.error){setNotice('Your export was not created because some account data could not be read: '+failed.error.message);return;}
+  const keys=['posts','comments','postReactions','datingProfile','createdEvents','eventAttendance','groupMemberships','messageRequests','walletTransactions','notifications','blockedUsers','crushPosts','crushVotes','crushReactions','crushComments','walletAccount','experience','messages','conversationMemberships'];
+  const accountData=Object.fromEntries(keys.map((key,index)=>[key,results[index].data??[]]));
+  const payload={exportedAt:new Date().toISOString(),accountId:userId,profile:draft,wallet:profileWallet,receivedSecrets:received,sentSecrets:sent,...accountData};
+  const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});
+  const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='circle-panda-account-export.json';document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
+  setNotice('Your account export is ready. It includes the account records available to you; private records belonging to other members are excluded.');
+ }
  return <section className="feature-panel profile-feature-panel"><p className="eyebrow">YOUR CIRCLE PANDA IDENTITY</p><h2>Your profile</h2><p className="feature-copy">Manage your profile, secret inbox and account settings. No followers/following or avatar editing.</p>
  <div className="profile-summary-card"><div className="profile-summary-main"><strong>{profile?.display_name||profile?.username||'Circle Panda member'}</strong><p>@{profile?.username||'choose-a-username'}</p><span className={vip?'vip-member-label':''}>{admin?'ADMIN · UNLIMITED BC':vip?'VIP MEMBER':'STANDARD MEMBER'}</span></div><button type="button" className="primary-button profile-edit-toggle" onClick={()=>{setNotice('');setEditOpen(open=>!open);}}>{editOpen?'Close editor':'Edit profile'}</button></div>
  <div className="profile-economy-strip"><div><span>BC balance</span><strong>{admin?'∞':profileWallet.bc.toLocaleString()}</strong></div><div><span>WC balance</span><strong>{profileWallet.wc.toLocaleString()}</strong></div><div><span>Experience</span><strong>{profileWallet.xp.toLocaleString()} XP</strong></div><div><span>Level</span><strong>{profileWallet.level}</strong></div></div>{profile&&<div className="profile-details-card"><div><span>Display name</span><strong>{profile.display_name||'Not set'}</strong></div><div><span>Username</span><strong>{profile.username?'@'+profile.username:'Not set'}</strong></div><div><span>Date of birth</span><strong>{profile.date_of_birth?new Date(profile.date_of_birth+'T00:00:00').toLocaleDateString():'Not set'}</strong></div><div><span>Gender</span><strong>{profile.gender?profile.gender.replaceAll('_',' '):'Not set'}</strong></div><div><span>Location</span><strong>{[profile.area,profile.state,profile.country].filter(Boolean).join(', ')||'Not set'}</strong></div><div className="profile-details-wide"><span>About</span><strong>{profile.bio||'No bio added yet.'}</strong></div>{profile.address_line&&<div className="profile-details-wide"><span>Address</span><strong>{profile.address_line}</strong></div>}</div>}{tab==='profile'&&notice&&!editOpen&&<div className="notice inline-notice">{notice}</div>}
