@@ -3379,3 +3379,13 @@ body:has(.hot-seat-shell) .mobile-bottom-nav{display:none!important}
 .profile-setting-row{align-items:center}
 .profile-setting-row>div{flex:1;min-width:160px}
 @media(max-width:520px){.profile-tab-row>*{flex:1 1 auto}.profile-avatar-picker{grid-template-columns:repeat(4,minmax(36px,1fr))}}
+
+/* Circle Panda sponsored inventory placeholders. Slots never auto-open ads. */
+.circle-panda-ad-slot{width:100%;box-sizing:border-box;border:1px dashed var(--ad-slot-border,#3a493f);border-radius:13px;background:var(--ad-slot-bg,#111a15);padding:12px 15px;margin:14px 0;color:var(--ad-slot-text,#8da192);min-height:74px;}
+.circle-panda-ad-label{display:block;font-size:8px;font-weight:800;letter-spacing:1.5px;color:#8ba18f;margin-bottom:7px;}
+.circle-panda-ad-inner{display:flex;align-items:center;gap:11px;min-height:35px;}
+.circle-panda-ad-icon{width:34px;height:34px;display:grid;place-items:center;border:1px solid #35483a;border-radius:8px;background:#17231b;font-size:15px;color:#9db89d;}
+.circle-panda-ad-inner strong{display:block;font-size:10px;color:#b9c8bb;text-transform:capitalize;}
+.circle-panda-ad-inner small{display:block;margin-top:3px;font-size:9px;color:#77897b;text-transform:capitalize;}
+.circle-panda-ad-slot.compact{padding:9px 12px;margin:10px 0;min-height:55px;border-radius:10px;}
+.circle-panda-ad-slot.compact .circle-panda-ad-inner{min-height:27px;}
