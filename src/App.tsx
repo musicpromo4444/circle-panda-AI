@@ -2218,7 +2218,7 @@ function ProfileFeature({ userId }: { userId:string }) {
   if(failed?.error){setNotice('Your export was not created because some account data could not be read: '+failed.error.message);return;}
   const keys=['posts','comments','postReactions','datingProfile','createdEvents','eventAttendance','groupMemberships','messageRequests','walletTransactions','notifications','blockedUsers','crushPosts','crushVotes','crushReactions','crushComments','walletAccount','experience','messages','conversationMemberships'];
   const accountData=Object.fromEntries(keys.map((key,index)=>[key,results[index].data??[]]));
-  const payload={exportedAt:new Date().toISOString(),accountId:userId,profile:draft,wallet:profileWallet,receivedSecrets:received,sentSecrets:sent,...accountData};
+  const payload={exportedAt:new Date().toISOString(),accountId:userId,profile:profile?{...profile,...draft}:draft,wallet:profileWallet,receivedSecrets:received,sentSecrets:sent,...accountData};
   const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});
   const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='circle-panda-account-export.json';document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
   setNotice('Your account export is ready. It includes the account records available to you; private records belonging to other members are excluded.');
