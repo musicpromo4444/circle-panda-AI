@@ -1,0 +1,20 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return new Response(JSON.stringify({error:"Method not allowed"}), {status:405,headers:{...cors,"Content-Type":"application/json"}});
+  const url = Deno.env.get("SUPABASE_URL");
+  const anon = Deno.env.get("SUPABASE_ANON_KEY");
+  const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!url || !anon || !service) return new Response(JSON.stringify({error:"Account deletion service is not configured"}), {status:503,headers:{...cors,"Content-Type":"application/json"}});
+  const auth = req.headers.get("Authorization") || "";
+  const userClient = createClient(url, anon, {global:{headers:{Authorization:auth}}});
+  const {data:{user},error:authError}=await userClient.auth.getUser();
+  if (authError || !user) return new Response(JSON.stringify({error:"Sign in again before deleting your account"}), {status:401,headers:{...cors,"Content-Type":"application/json"}});
+  const {confirmation}=await req.json().catch(()=>({confirmation:""}));
+  if (confirmation !== "DELETE MY ACCOUNT") return new Response(JSON.stringify({error:"Confirmation did not match"}), {status:400,headers:{...cors,"Content-Type":"application/json"}});
+  const admin=createClient(url,service,{auth:{autoRefreshToken:false,persistSession:false}});
+  const {error}=await admin.auth.admin.deleteUser(user.id);
+  if(error) return new Response(JSON.stringify({error:error.message}),{status:400,headers:{...cors,"Content-Type":"application/json"}});
+  return new Response(JSON.stringify({success:true}),{status:200,headers:{...cors,"Content-Type":"application/json"}});
+});
