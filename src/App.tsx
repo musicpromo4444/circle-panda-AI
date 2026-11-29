@@ -2373,8 +2373,9 @@ function GroupsFeature({ userId, coinBalance }: { userId: string; coinBalance: n
 
   useEffect(() => { void load(); }, [userId]);
   useEffect(() => {
-    if (!supabase || !openConversationId) return;
-    const channel = supabase.channel('group-messages-' + openConversationId)
+    const client = supabase;
+    if (!client || !openConversationId) return;
+    const channel = client.channel('group-messages-' + openConversationId)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: 'conversation_id=eq.' + openConversationId }, payload => {
         const incoming = payload.new as ChatMessage;
         setChatMessages(current => current.some(item => item.id === incoming.id)
@@ -2393,7 +2394,7 @@ function GroupsFeature({ userId, coinBalance }: { userId: string; coinBalance: n
         const changed = (payload.new as {message_id?:string})?.message_id
           || (payload.old as {message_id?:string})?.message_id;
         if (!changed) return;
-        const { data } = await supabase.from('group_message_reactions')
+        const { data } = await client.from('group_message_reactions')
           .select('id,message_id,user_id,reaction').eq('message_id', changed);
         setGroupReactions(current => ({...current,[changed]:(data ?? []) as GroupMessageReaction[]}));
       })
