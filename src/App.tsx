@@ -2389,6 +2389,16 @@ function GroupsFeature({ userId, coinBalance }: { userId: string; coinBalance: n
           setGroupMediaUrls(current => { const next = {...current}; delete next[removedId]; return next; });
         }
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'group_message_reactions' }, async payload => {
+        const changed = (payload.new as {message_id?:string})?.message_id
+          || (payload.old as {message_id?:string})?.message_id;
+        if (!changed) return;
+        const belongsToOpenChat = chatMessages.some(message => message.id === changed);
+        if (!belongsToOpenChat) return;
+        const { data } = await supabase.from('group_message_reactions')
+          .select('id,message_id,user_id,reaction').eq('message_id', changed);
+        setGroupReactions(current => ({...current,[changed]:(data ?? []) as GroupMessageReaction[]}));
+      })
       .subscribe();
     return () => { void channel.unsubscribe(); };
   }, [openConversationId]);
