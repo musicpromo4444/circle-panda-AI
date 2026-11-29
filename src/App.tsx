@@ -591,7 +591,10 @@ export default function App() {
           if (!signedIn.user) throw new Error('Sign-in could not be confirmed. Please try again.');
           const { data: role, error: roleError } = await supabase.from('user_roles')
             .select('role').eq('user_id', signedIn.user.id).eq('role', 'admin').maybeSingle();
-          if (roleError) throw new Error('Could not verify administrator access: ' + roleError.message);
+          if (roleError) {
+            await supabase.auth.signOut();
+            throw new Error('Could not verify administrator access: ' + roleError.message);
+          }
           if (!role) {
             await supabase.auth.signOut();
             throw new Error('This account does not have Circle Panda administrator access yet. Your sign-in was closed for security. The project owner must grant the admin role to your registered account before you can enter the control room.');
