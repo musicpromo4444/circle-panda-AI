@@ -58,6 +58,7 @@ export default function App() {
   });
   const [coinBalance, setCoinBalance] = useState<number | null>(null);
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('signup');
+  const [adminLoginMode, setAdminLoginMode] = useState(false);
   const [email, setEmail] = useState('');
   const [contactEmail, setContactEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -585,7 +586,21 @@ export default function App() {
           const { error } = await supabase.auth.signInWithPassword({ phone, password });
           if (error) throw error;
         }
-        setNotice('You are signed in.');
+        if (adminLoginMode) {
+          const { data: signedIn } = await supabase.auth.getUser();
+          if (!signedIn.user) throw new Error('Sign-in could not be confirmed. Please try again.');
+          const { data: role, error: roleError } = await supabase.from('user_roles')
+            .select('role').eq('user_id', signedIn.user.id).eq('role', 'admin').maybeSingle();
+          if (roleError) throw new Error('Could not verify administrator access: ' + roleError.message);
+          if (!role) {
+            await supabase.auth.signOut();
+            throw new Error('This account does not have Circle Panda administrator access yet. Your sign-in was closed for security. The project owner must grant the admin role to your registered account before you can enter the control room.');
+          }
+          setSection('Admin');
+          setNotice('Administrator verified. Welcome to the Circle Panda Control Room.');
+        } else {
+          setNotice('You are signed in.');
+        }
       }
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'Authentication failed. Please try again.');
@@ -797,8 +812,8 @@ export default function App() {
       <section className="auth-panel">
         <div className="brand-mark">🐼</div>
         <p className="eyebrow">YOUR PEOPLE. YOUR WORLD.</p>
-        <h1>Find your <span>circle.</span></h1>
-        <p className="auth-copy">Confessions, crushes, events, dating and real conversations — all in one place.</p>
+        <h1>{adminLoginMode ? <>Admin <span>access.</span></> : <>Find your <span>circle.</span></>}</h1>
+        <p className="auth-copy">{adminLoginMode ? 'Sign in with your authorized administrator account to manage Circle Panda.' : 'Confessions, crushes, events, dating and real conversations — all in one place.'}</p>
         {!supabaseConfigured && <div className="notice warning">Connect this app with <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> to enable account access.</div>}
         <form className="auth-form" onSubmit={handleAuth}>
           {authMode === 'signup' && <label>Your name<input value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="How should we call you?" autoComplete="name" required /></label>}
@@ -809,7 +824,8 @@ export default function App() {
           {authMode === 'signup' && <label>Confirm password<input type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="Enter your password again" minLength={8} required autoComplete="new-password" /></label>}
           <button className="primary-button full" type="submit" disabled={!supabaseConfigured || authBusy}>{authBusy ? 'Please wait…' : authMode === 'signup' ? 'Create account' : 'Sign in'} <span>→</span></button>
         </form>
-        <p className="switch-auth">{authMode === 'signup' ? 'Already part of the circle?' : 'New to Circle Panda?'} <button onClick={() => { setAuthMode(authMode === 'signup' ? 'login' : 'signup'); setNotice(''); setEmailConfirmationPending(false); setSignupPhone(''); setSignupVerificationCode(''); }}>{authMode === 'signup' ? 'Sign in' : 'Create account'}</button></p>
+        {!adminLoginMode && <p className="switch-auth">{authMode === 'signup' ? 'Already part of the circle?' : 'New to Circle Panda?'} <button onClick={() => { setAuthMode(authMode === 'signup' ? 'login' : 'signup'); setNotice(''); setEmailConfirmationPending(false); setSignupPhone(''); setSignupVerificationCode(''); }}>{authMode === 'signup' ? 'Sign in' : 'Create account'}</button></p>}
+        <div className="auth-admin-entry">{adminLoginMode ? <button type="button" className="text-button" onClick={() => { setAdminLoginMode(false); setAuthMode('login'); setNotice(''); setPassword(''); }}>← Back to member sign in</button> : <button type="button" className="text-button" onClick={() => { setAdminLoginMode(true); setAuthMode('login'); setNotice(''); setPassword(''); setEmailConfirmationPending(false); }}>Administrator sign in</button>}</div>
         {authMode === 'login' && !phoneRecoveryPending && <button type="button" className="text-button" onClick={() => void sendPasswordReset()} disabled={authBusy}>Forgot password?</button>}
         {authMode === 'login' && phoneRecoveryPending && <form className="auth-form phone-recovery-form" onSubmit={finishPhonePasswordReset}><p className="feature-copy">Reset password for {recoveryPhone}</p><label>SMS verification code<input value={recoveryCode} onChange={e=>setRecoveryCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" required placeholder="Enter the code" /></label><label>New password<input type="password" value={recoveryNewPassword} onChange={e=>setRecoveryNewPassword(e.target.value)} minLength={8} required autoComplete="new-password" placeholder="At least 8 characters" /></label><label>Confirm new password<input type="password" value={recoveryConfirmPassword} onChange={e=>setRecoveryConfirmPassword(e.target.value)} minLength={8} required autoComplete="new-password" placeholder="Enter it again" /></label><button className="primary-button full" disabled={authBusy}>{authBusy?'Verifying…':'Verify code & reset password'}</button><button type="button" className="text-button" disabled={authBusy} onClick={()=>{setPhoneRecoveryPending(false);setRecoveryCode('');setNotice('');}}>Cancel password reset</button></form>}
         {emailConfirmationPending && authMode === 'signup' && signupPhone && <form className="auth-form phone-recovery-form" onSubmit={verifySignupPhone}><p className="feature-copy">We sent a verification code to {signupPhone}. Enter it below to verify your phone number.</p><label>SMS verification code<input value={signupVerificationCode} onChange={e=>setSignupVerificationCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" required placeholder="Enter the code" /></label><button className="primary-button full" disabled={authBusy || !signupVerificationCode.trim()}>{authBusy?'Verifying…':'Verify phone number'}</button></form>}
