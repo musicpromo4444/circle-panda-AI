@@ -111,6 +111,7 @@ export default function App() {
   const [dailyRewardNewClaim, setDailyRewardNewClaim] = useState(false);
   const [dailyRewardLoading, setDailyRewardLoading] = useState(false);
   const [dailyRewardBusy, setDailyRewardBusy] = useState(false);
+  const [dailyRewardNotice, setDailyRewardNotice] = useState('');
   const [dailyLoginSchedule,setDailyLoginSchedule] = useState<Record<string,number>>({daily_login_monday:5,daily_login_tuesday:10,daily_login_wednesday:5,daily_login_thursday:10,daily_login_friday:50,daily_login_saturday:50,daily_login_sunday:50});
   const [dailyActivityPopup, setDailyActivityPopup] = useState(false);
   const [dailyActivityToday, setDailyActivityToday] = useState<{title:string;description:string;icon:string;activity_key:string;reward_bc:number;is_ad_only:boolean;enabled:boolean;activity_enabled:boolean}|null>(null);
@@ -175,7 +176,8 @@ export default function App() {
         if (alive) {
           setNotice(error instanceof Error ? error.message : 'Your daily reward could not be loaded. Please reopen the app.');
           setDailyRewardPopup(true);
-          setDailyRewardNewClaim(false);
+          setDailyRewardNewClaim(true);
+          setDailyRewardNotice(error instanceof Error ? error.message : 'Reward details could not be loaded. You can still try the secure claim.');
         }
       } finally {
         if (alive) setDailyRewardLoading(false);
@@ -193,7 +195,7 @@ export default function App() {
   async function claimDailyReward() {
     if (!supabase || !session || !dailyRewardNewClaim || dailyRewardBusy || dailyRewardLoading) return;
     setDailyRewardBusy(true);
-    setNotice('');
+    setDailyRewardNotice('');
     const utcToday = new Date().toISOString().slice(0,10);
     const nextUtcDay = new Date(Date.parse(utcToday+'T00:00:00.000Z')+86400000).toISOString();
     try {
@@ -207,14 +209,14 @@ export default function App() {
         setDailyRewardAmount(Number(tx.amount));
         setDailyRewardNewClaim(false);
         window.dispatchEvent(new Event('circle-panda-wallet-updated'));
-        if (error && !String(error.message).toLowerCase().includes('already claimed')) setNotice('Your reward is already recorded for today.');
+        if (error && !String(error.message).toLowerCase().includes('already claimed')) setDailyRewardNotice('Your reward is already recorded for today.');
       } else if (error) {
-        setNotice(error.message);
+        setDailyRewardNotice(error.message);
       } else {
-        setNotice('The reward claim could not be confirmed yet. Please try again.');
+        setDailyRewardNotice('The reward claim could not be confirmed yet. Please try again.');
       }
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : 'Could not claim today’s reward. Please try again.');
+      setDailyRewardNotice(error instanceof Error ? error.message : 'Could not claim today’s reward. Please try again.');
     } finally {
       setDailyRewardBusy(false);
     }
@@ -889,7 +891,7 @@ export default function App() {
         <footer className="page-footer"><span>© 2026 Circle Panda</span><span>Built for real connection <b>●</b></span></footer>
       </div>
     </main>
-    {dailyRewardPopup && !onboardingStep && <div className="daily-game-backdrop"><section className="daily-game-modal daily-login-modal" role="dialog" aria-modal="true" aria-labelledby="daily-login-title"><AdPlacement placement="daily-reward-top" compact /><div className="daily-game-big-icon"><WalletPandaCoin /></div><p className="eyebrow">CIRCLE PANDA · TODAY IS {new Date().toLocaleDateString(undefined,{weekday:'long',timeZone:'UTC'})} · 7-DAY COIN STREAK</p><h2 id="daily-login-title">Your daily reward is here!</h2><div className="daily-login-earned">+{dailyRewardAmount} BC</div><div className="daily-streak-strip">{[{day:'MON',key:'daily_login_monday'},{day:'TUE',key:'daily_login_tuesday'},{day:'WED',key:'daily_login_wednesday'},{day:'THU',key:'daily_login_thursday'},{day:'FRI',key:'daily_login_friday'},{day:'SAT',key:'daily_login_saturday'},{day:'SUN',key:'daily_login_sunday'}].map(item=><div key={item.day} className={item.key===(['daily_login_sunday','daily_login_monday','daily_login_tuesday','daily_login_wednesday','daily_login_thursday','daily_login_friday','daily_login_saturday'][new Date().getUTCDay()])?'daily-streak-day today':'daily-streak-day'}><small>{item.day}</small><strong>{dailyLoginSchedule[item.key]??0}</strong><span>BC</span>{item.key===(['daily_login_sunday','daily_login_monday','daily_login_tuesday','daily_login_wednesday','daily_login_thursday','daily_login_friday','daily_login_saturday'][new Date().getUTCDay()])&&<em>TODAY</em>}</div>)}</div><p>{dailyRewardLoading?'Loading today’s reward…':dailyRewardNewClaim?'Today’s reward is ready. Claim it to unlock your daily activities.':'Today’s reward has already been credited. Your daily activities are ready.'}</p>{dailyRewardNewClaim?<button type="button" className="primary-button full" disabled={dailyRewardBusy||dailyRewardLoading} onClick={()=>void claimDailyReward()}>{dailyRewardBusy?'Claiming…':dailyRewardLoading?'Loading reward…':'Claim today’s reward'}</button>:<button type="button" className="primary-button full" onClick={continueFromDailyReward}>Open daily activities →</button>}<AdPlacement placement="daily-reward-bottom" compact /></section></div>}
+    {dailyRewardPopup && !onboardingStep && <div className="daily-game-backdrop"><section className="daily-game-modal daily-login-modal" role="dialog" aria-modal="true" aria-labelledby="daily-login-title"><AdPlacement placement="daily-reward-top" compact /><div className="daily-game-big-icon"><WalletPandaCoin /></div><p className="eyebrow">CIRCLE PANDA · TODAY IS {new Date().toLocaleDateString(undefined,{weekday:'long',timeZone:'UTC'})} · 7-DAY REWARD CALENDAR</p><h2 id="daily-login-title">Your daily reward is here!</h2><div className="daily-login-earned">+{dailyRewardAmount} BC</div><div className="daily-streak-strip">{[{day:'MON',key:'daily_login_monday'},{day:'TUE',key:'daily_login_tuesday'},{day:'WED',key:'daily_login_wednesday'},{day:'THU',key:'daily_login_thursday'},{day:'FRI',key:'daily_login_friday'},{day:'SAT',key:'daily_login_saturday'},{day:'SUN',key:'daily_login_sunday'}].map(item=><div key={item.day} className={item.key===(['daily_login_sunday','daily_login_monday','daily_login_tuesday','daily_login_wednesday','daily_login_thursday','daily_login_friday','daily_login_saturday'][new Date().getUTCDay()])?'daily-streak-day today':'daily-streak-day'}><small>{item.day}</small><strong>{dailyLoginSchedule[item.key]??0}</strong><span>BC</span>{item.key===(['daily_login_sunday','daily_login_monday','daily_login_tuesday','daily_login_wednesday','daily_login_thursday','daily_login_friday','daily_login_saturday'][new Date().getUTCDay()])&&<em>TODAY</em>}</div>)}</div>{dailyRewardNotice&&<div className="notice inline-notice" role="status">{dailyRewardNotice}</div>}<p>{dailyRewardLoading?'Loading today’s reward…':dailyRewardNewClaim?'Today’s reward is ready. Claim it to unlock your daily activities.':'Today’s reward has already been credited. Your daily activities are ready.'}</p>{dailyRewardNewClaim?<button type="button" className="primary-button full" disabled={dailyRewardBusy||dailyRewardLoading} onClick={()=>void claimDailyReward()}>{dailyRewardBusy?'Claiming…':dailyRewardLoading?'Loading reward…':'Claim today’s reward'}</button>:<button type="button" className="primary-button full" onClick={continueFromDailyReward}>Open daily activities →</button>}<AdPlacement placement="daily-reward-bottom" compact /></section></div>}
     {dailyActivityPopup && !dailyRewardPopup && !onboardingStep && dailyActivityToday && <div className="daily-game-backdrop"><section className="daily-game-modal daily-login-modal" role="dialog" aria-modal="true" aria-labelledby="daily-activity-popup-title"><p className="eyebrow">CIRCLE PANDA · YOUR DAILY CHALLENGE</p><div className="daily-game-big-icon">{dailyActivityToday.icon}</div><h2 id="daily-activity-popup-title">{dailyActivityToday.title}</h2><p>{dailyActivityToday.description}</p><div className="daily-reward-line"><span>Activity reward</span><strong>{dailyActivityToday.is_ad_only?'Paused — provider required':dailyActivityToday.reward_bc+' BC'}</strong></div>{dailyActivityToday.is_ad_only?<p>Sponsored rewards are paused until verified ad playback is configured. No BC is credited without trusted ad verification.</p>:!dailyActivityToday.enabled||!dailyActivityToday.activity_enabled?<p>This activity is paused by the admin today. Explore Circle Panda and check back tomorrow.</p>:<p>This is the one activity selected for you today. Complete it to collect its reward.</p>}<button type="button" className="primary-button full" onClick={openDailyActivity}>Open today’s activity →</button><button type="button" className="secondary-button full" onClick={()=>setDailyActivityPopup(false)}>Explore Circle Panda first</button></section></div>}
     {onboardingStep && <div className="onboarding-backdrop"><section className="onboarding-dialog" role="dialog" aria-modal="true" aria-labelledby="onboarding-title">
       {onboardingStep === 'tour' && <button type="button" className="onboarding-close" aria-label="Close introduction" onClick={() => void continueOnboarding('tour')} disabled={onboardingBusy}>×</button>}
