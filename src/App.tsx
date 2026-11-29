@@ -2500,19 +2500,25 @@ function GroupsFeature({ userId, coinBalance }: { userId: string; coinBalance: n
     if (!supabase || !message.media_path || !openGroupId) return;
     if (message.view_once && viewedOnceMessageIds[message.id]) { setNotice('This view-once media has already been opened.'); return; }
     setNotice('');
+    let claimedViewOnce = false;
     try {
-      // Create the signed URL first. Do not consume a one-time view if storage cannot serve the file.
-      const { data, error } = await supabase.storage.from('group-media').createSignedUrl(message.media_path, message.view_once ? 30 : 300);
-      if (error || !data?.signedUrl) throw error || new Error('Media could not be opened.');
       if (message.view_once) {
         const { data: claimed, error: claimError } = await supabase.rpc('claim_group_media_view_once',{p_message_id:message.id});
         if (claimError) throw claimError;
         if (claimed !== true) { setViewedOnceMessageIds(prev=>({...prev,[message.id]:true})); setNotice('This view-once media has already been opened.'); return; }
-        setViewedOnceMessageIds(prev=>({...prev,[message.id]:true}));
+        claimedViewOnce = true;
       }
+      const { data, error } = await supabase.storage.from('group-media').createSignedUrl(message.media_path, message.view_once ? 30 : 300);
+      if (error || !data?.signedUrl) throw error || new Error('Media could not be opened.');
       setGroupMediaUrls(prev=>({...prev,[message.id]:data.signedUrl}));
-      if (message.view_once) window.setTimeout(()=>setGroupMediaUrls(prev=>{const next={...prev};delete next[message.id];return next;}),10000);
-    } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not open this group media.'); }
+      if (message.view_once) {
+        setViewedOnceMessageIds(prev=>({...prev,[message.id]:true}));
+        window.setTimeout(()=>setGroupMediaUrls(prev=>{const next={...prev};delete next[message.id];return next;}),10000);
+      }
+    } catch (error) {
+      if (claimedViewOnce) await supabase.rpc('release_group_media_view_once',{p_message_id:message.id});
+      setNotice(error instanceof Error ? error.message : 'Could not open this group media.');
+    }
   }
 
   async function sendGroupMessage(event: FormEvent<HTMLFormElement>) {
