@@ -1066,6 +1066,26 @@ function MessagesFeature({ userId }: { userId: string }) {
     }
   }
 
+  async function blockConversationUser() {
+    if (!supabase || !openConversation || busy) return;
+    const request = requests.find(row => row.conversation_id === openConversation);
+    const otherUserId = request ? (request.sender_id === userId ? request.recipient_id : request.sender_id) : null;
+    if (!otherUserId) { setMessageNotice('This conversation participant could not be identified.'); return; }
+    if (!window.confirm('Block this person? They will no longer be able to message you, and you will no longer be able to message them.')) return;
+    setBusy(true); setMessageNotice('');
+    try {
+      const { error } = await supabase.rpc('block_user_secure', { p_user_id: otherUserId });
+      if (error) throw error;
+      setOpenConversation(null); setMessages([]);
+      setMessageNotice('This person has been blocked.');
+      await loadRequests();
+    } catch (error) {
+      setMessageNotice(error instanceof Error ? error.message : 'Could not block this person. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!supabase || !openConversation || !draft.trim() || sendingLock.current) return;
@@ -1127,7 +1147,7 @@ function MessagesFeature({ userId }: { userId: string }) {
       </section>}
     </div>
     <section className="chat-panel">
-      {openConversation ? <><header className="chat-header"><div className="request-avatar">🐼</div><div><strong>{conversationTitle(openConversation)}</strong><p>Only conversation members can read messages.</p>{datingTimerLabel && <small className={datingFreeRemaining > 0 ? 'dating-chat-timer active' : 'dating-chat-timer expired'}>{datingTimerLabel}</small>}</div><button className="text-action" onClick={() => {setOpenConversation(null);setMessages([]);}}>Close ×</button></header><Suspense fallback={<div className="empty-state">Loading call controls…</div>}><VipCallControls userId={userId} threadId={openConversation} otherName={conversationTitle(openConversation)} otherIsVip={vipMessageUserIds.has((requests.find(r => r.conversation_id === openConversation)?.sender_id === userId ? requests.find(r => r.conversation_id === openConversation)?.recipient_id : requests.find(r => r.conversation_id === openConversation)?.sender_id) || '')} /></Suspense><div className="chat-history">{messages.map(m => <div key={m.id} className={m.sender_id === userId ? 'chat-bubble mine' : 'chat-bubble'}><p>{m.body}</p><small>{new Date(m.created_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</small></div>)}{!messages.length && <div className="empty-state compact"><p>Say hello and start the conversation.</p></div>}</div><form className="chat-compose" onSubmit={sendMessage}><input value={draft} onChange={e => { if (e.target.value !== draft) messageIdempotencyKey.current = ''; setDraft(e.target.value); }} placeholder="Write a message…" maxLength={4000} required /><button className="primary-button" disabled={busy || !draft.trim()}>{busy ? 'Sending…' : 'Send ↗'}</button></form></> : <div className="chat-placeholder"><span>↗</span><h3>Your conversations live here.</h3><p>Choose a chat or accept a request to begin messaging.</p></div>}
+      {openConversation ? <><header className="chat-header"><div className="request-avatar">🐼</div><div><strong>{conversationTitle(openConversation)}</strong><p>Only conversation members can read messages.</p>{datingTimerLabel && <small className={datingFreeRemaining > 0 ? 'dating-chat-timer active' : 'dating-chat-timer expired'}>{datingTimerLabel}</small>}</div><div className="chat-header-actions"><button className="text-action" onClick={() => void blockConversationUser()} disabled={busy}>Block</button><button className="text-action" onClick={() => {setOpenConversation(null);setMessages([]);}}>Close ×</button></div></header><Suspense fallback={<div className="empty-state">Loading call controls…</div>}><VipCallControls userId={userId} threadId={openConversation} otherName={conversationTitle(openConversation)} otherIsVip={vipMessageUserIds.has((requests.find(r => r.conversation_id === openConversation)?.sender_id === userId ? requests.find(r => r.conversation_id === openConversation)?.recipient_id : requests.find(r => r.conversation_id === openConversation)?.sender_id) || '')} /></Suspense><div className="chat-history">{messages.map(m => <div key={m.id} className={m.sender_id === userId ? 'chat-bubble mine' : 'chat-bubble'}><p>{m.body}</p><small>{new Date(m.created_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</small></div>)}{!messages.length && <div className="empty-state compact"><p>Say hello and start the conversation.</p></div>}</div><form className="chat-compose" onSubmit={sendMessage}><input value={draft} onChange={e => { if (e.target.value !== draft) messageIdempotencyKey.current = ''; setDraft(e.target.value); }} placeholder="Write a message…" maxLength={4000} required /><button className="primary-button" disabled={busy || !draft.trim()}>{busy ? 'Sending…' : 'Send ↗'}</button></form></> : <div className="chat-placeholder"><span>↗</span><h3>Your conversations live here.</h3><p>Choose a chat or accept a request to begin messaging.</p></div>}
     </section>
   </section>;
 }
