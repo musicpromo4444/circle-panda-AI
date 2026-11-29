@@ -2381,6 +2381,14 @@ function GroupsFeature({ userId, coinBalance }: { userId: string; coinBalance: n
           ? current
           : [...current, incoming].sort((a, b) => a.created_at.localeCompare(b.created_at)));
       })
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages', filter: 'conversation_id=eq.' + openConversationId }, payload => {
+        const removedId = (payload.old as {id?:string})?.id;
+        if (removedId) {
+          setChatMessages(current => current.filter(item => item.id !== removedId));
+          setGroupReactions(current => { const next = {...current}; delete next[removedId]; return next; });
+          setGroupMediaUrls(current => { const next = {...current}; delete next[removedId]; return next; });
+        }
+      })
       .subscribe();
     return () => { void channel.unsubscribe(); };
   }, [openConversationId]);
