@@ -26,9 +26,11 @@ begin
  if exists(select 1 from public.user_daily_activity_completions where user_id=v_uid and cycle_start_date=v_start and day_number=v_day) then raise exception 'Today’s activity is already completed'; end if;
  if p_activity_key='guess_sponsor' then
   select array_agg(x.sponsor_name) into v_options from (
-   select distinct sc.sponsor_name from public.sponsor_campaigns sc
-   where sc.status='active' and sc.starts_at<=now() and (sc.ends_at is null or sc.ends_at>now())
-    and nullif(trim(sc.sponsor_name),'') is not null
+   select q.sponsor_name from (
+    select distinct sc.sponsor_name from public.sponsor_campaigns sc
+    where sc.status='active' and sc.starts_at<=now() and (sc.ends_at is null or sc.ends_at>now())
+     and nullif(trim(sc.sponsor_name),'') is not null
+   ) q
    order by random() limit 3
   ) x;
   if coalesce(array_length(v_options,1),0)<3 then
