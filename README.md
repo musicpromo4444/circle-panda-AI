@@ -17,7 +17,7 @@ A rebuild of Circle Panda using React, TypeScript, Vite, and Supabase.
 
 ## Current status
 
-The rebuilt database is online and healthy. All 78 public base tables have RLS enabled. The live migration ledger and committed repository migrations reconcile exactly at **153/153**. Storage has four buckets and 14 policies; 22 tables are published to Realtime, including notifications.
+The rebuilt database is online and healthy. The live Supabase ledger has **158 applied migrations** through `20261117080355`; `main` currently contains 165 migration files, including 10 late-November migrations not yet applied live. Review the pending rollout against frontend dependencies before applying; see `docs/STATE_RECONCILIATION_20261201.md`. Storage has four buckets and 14 policies; 22 tables are published to Realtime, including notifications.
 
 The owner account `circlepandaapp@gmail.com` remains an administrator and permanent VIP (`profiles.is_vip=true`, `profiles.vip_expires_at=NULL`). The three registered Supabase Edge Functions are `create-panda-account`, `initialize-coin-purchase`, and `paystack-webhook`.
 
