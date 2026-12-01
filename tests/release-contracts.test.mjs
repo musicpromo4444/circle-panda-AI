@@ -171,3 +171,10 @@ test('signup endpoint streams and caps request bodies before JSON parsing', () =
   assert.match(signup, /JSON\.parse\(rawBody\)/);
   assert.match(signup, /Invalid JSON request body/);
 });
+test('migration filenames use unique 14-digit version identifiers', () => {
+  const migrations = walk('supabase/migrations').filter(file => file.endsWith('.sql'));
+  const versions = migrations.map(file => path.basename(file).slice(0, 14));
+  assert.ok(versions.every(version => /^\d{14}$/.test(version)), 'every migration filename must begin with a 14-digit version');
+  const duplicates = versions.filter((version, index) => versions.indexOf(version) !== index);
+  assert.deepEqual(duplicates, [], 'duplicate Supabase migration versions prevent independent ledger entries');
+});
