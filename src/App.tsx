@@ -2410,6 +2410,7 @@ function GroupsFeature({ userId, coinBalance }: { userId: string; coinBalance: n
   const [groupSenderNames, setGroupSenderNames] = useState<Record<string,string>>({});
   const [vipGroupUserIds, setVipGroupUserIds] = useState<Set<string>>(() => new Set());
   const groupActionLocks = useRef<Record<string, boolean>>({});
+  const pendingGroupSend = useRef<{ signature: string; key: string; uploadedPath: string | null; mediaType: string | null } | null>(null);
 
   async function load() {
     if (!supabase) return;
@@ -2621,33 +2622,44 @@ function GroupsFeature({ userId, coinBalance }: { userId: string; coinBalance: n
 
   async function sendGroupMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!supabase || !openConversationId || (!chatDraft.trim() && !groupMediaFile) || groupActionLocks.current['send-message']) return;
+    if (!supabase || !openConversationId || !openGroupId || (!chatDraft.trim() && !groupMediaFile) || groupActionLocks.current['send-message']) return;
     groupActionLocks.current['send-message'] = true;
     setBusy(true);setNotice('');
-    let uploadedPath: string | null = null;
     try {
-      let mediaType: string | null = null;
-      if (groupMediaFile) {
+      const body = chatDraft.trim() || (groupMediaFile ? 'Shared media' : '');
+      const signature = JSON.stringify([openGroupId, body, groupMediaFile?.name ?? null, groupMediaFile?.size ?? null, groupMediaFile?.lastModified ?? null, replyingTo?.id ?? null, Boolean(groupMediaFile && groupMediaViewOnce)]);
+      if (!pendingGroupSend.current || pendingGroupSend.current.signature !== signature) {
+        pendingGroupSend.current = { signature, key: crypto.randomUUID(), uploadedPath: null, mediaType: null };
+      }
+      const pending = pendingGroupSend.current;
+      if (groupMediaFile && !pending.uploadedPath) {
         const allowed = ['image/jpeg','image/png','image/webp','video/mp4','video/webm','audio/webm','audio/mpeg','audio/mp4','audio/ogg','audio/wav'];
         if (!allowed.includes(groupMediaFile.type) || groupMediaFile.size > 50 * 1024 * 1024) throw new Error('Choose supported image, video or audio media up to 50 MB.');
-        mediaType = groupMediaFile.type.startsWith('image/') ? 'image' : groupMediaFile.type.startsWith('video/') ? 'video' : 'audio';
+        pending.mediaType = groupMediaFile.type.startsWith('image/') ? 'image' : groupMediaFile.type.startsWith('video/') ? 'video' : 'audio';
         const extension = groupMediaFile.name.split('.').pop()?.toLowerCase() || 'bin';
-        uploadedPath = `${userId}/${openGroupId}/${crypto.randomUUID()}.${extension}`;
-        const { error: uploadError } = await supabase.storage.from('group-media').upload(uploadedPath,groupMediaFile,{upsert:false,contentType:groupMediaFile.type});
-        if (uploadError) throw uploadError;
+        pending.uploadedPath = `${userId}/${openGroupId}/${crypto.randomUUID()}.${extension}`;
+        const { error: uploadError } = await supabase.storage.from('group-media').upload(pending.uploadedPath,groupMediaFile,{upsert:false,contentType:groupMediaFile.type});
+        if (uploadError) {
+          pending.uploadedPath = null;
+          throw uploadError;
+        }
       }
-      const { error } = await supabase.from('messages').insert({
-        conversation_id:openConversationId, sender_id:userId, body:chatDraft.trim() || (groupMediaFile ? 'Shared media' : ''),
-        reply_to_message_id:replyingTo?.id ?? null, media_type:mediaType, media_path:uploadedPath,
-        view_once:Boolean(groupMediaFile && groupMediaViewOnce),
+      const { error } = await supabase.rpc('send_group_message', {
+        p_group_id: openGroupId,
+        p_body: body,
+        p_media_type: pending.mediaType,
+        p_media_path: pending.uploadedPath,
+        p_reply_to_id: replyingTo?.id ?? null,
+        p_view_once: Boolean(groupMediaFile && groupMediaViewOnce),
+        p_idempotency_key: pending.key,
       });
       if (error) throw error;
+      pendingGroupSend.current = null;
       setChatDraft(''); setReplyingTo(null); setGroupMediaFile(null); setGroupMediaViewOnce(true);
       const { data } = await supabase.from('messages').select('id,conversation_id,sender_id,body,created_at,reply_to_message_id,media_type,media_path,view_once')
         .eq('conversation_id',openConversationId).order('created_at',{ascending:true}).limit(200);
       setChatMessages((data ?? []) as ChatMessage[]);
     } catch (error) {
-      if (uploadedPath) await supabase.storage.from('group-media').remove([uploadedPath]).catch(()=>undefined);
       setNotice(error instanceof Error ? error.message : 'Message could not be sent. Please try again.');
     } finally {
       delete groupActionLocks.current['send-message'];
