@@ -2290,13 +2290,21 @@ function WalletFeature({ userId }: { userId: string }) {
   const [coinPackages, setCoinPackages] = useState<CoinPackage[]>([]);
   const [settings, setSettings] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [walletScreen, setWalletScreen] = useState<'overview' | 'buy'>('overview');
   const [selectedPackage, setSelectedPackage] = useState('1200');
 
   async function load() {
-    if (!supabase) return;
+    if (!supabase) {
+      setLoadError(true);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setLoadError(false);
+    setNotice('');
     const [walletResult, xpResult, transactionResult, settingsResult, argumentsResult, adminResult] = await Promise.all([
       supabase.from('wallet_accounts').select('bc_balance,wc_balance').eq('user_id', userId).maybeSingle(),
       supabase.from('user_xp').select('xp_total,level_name').eq('user_id', userId).maybeSingle(),
@@ -2305,17 +2313,26 @@ function WalletFeature({ userId }: { userId: string }) {
       supabase.rpc('get_coin_packages'),
       supabase.from('user_roles').select('role').eq('user_id',userId).eq('role','admin').maybeSingle(),
     ]);
+    const error = walletResult.error || xpResult.error || transactionResult.error || settingsResult.error || argumentsResult.error || adminResult.error;
+    if (error) {
+      // Never present default zero balances or an empty history as authoritative
+      // when any part of the wallet snapshot failed to load.
+      setLoadError(true);
+      setNotice('Your wallet could not be verified. Your balances and history are hidden until the account data can be loaded.');
+      setLoading(false);
+      return;
+    }
     const adminUnlimited = Boolean(adminResult.data);
     setIsAdminUnlimited(adminUnlimited);
-    if (walletResult.data) { setBcBalance(adminUnlimited ? 0 : Number(walletResult.data.bc_balance)); setWcBalance(Number(walletResult.data.wc_balance)); }
-    if (xpResult.data) { setXpTotal(Number(xpResult.data.xp_total)); setLevelName(xpResult.data.level_name); }
+    setBcBalance(adminUnlimited ? 0 : Number(walletResult.data?.bc_balance ?? 0));
+    setWcBalance(Number(walletResult.data?.wc_balance ?? 0));
+    setXpTotal(Number(xpResult.data?.xp_total ?? 0));
+    setLevelName(xpResult.data?.level_name || 'Novice');
     setTransactions((transactionResult.data ?? []) as WalletTransactionRow[]);
     const map: Record<string,number> = {};
     (settingsResult.data ?? []).forEach((s: {setting_key:string;numeric_value:number}) => { map[s.setting_key] = Number(s.numeric_value); });
     setSettings(map);
     setCoinPackages((argumentsResult.data ?? []) as CoinPackage[]);
-    const error = walletResult.error || xpResult.error || transactionResult.error || settingsResult.error || argumentsResult.error || adminResult.error;
-    if (error) setNotice(error.message);
     setLoading(false);
   }
 
@@ -2355,6 +2372,14 @@ function WalletFeature({ userId }: { userId: string }) {
   function formatReason(reason: string) {
     return reason.replace(/^reward:/,'').replace(/^message_cost:/,'message cost · ').replaceAll('_',' ');
   }
+
+  if (loadError) return <section className="feature-panel wallet-load-error" role="alert">
+    <p className="eyebrow">WALLET VERIFICATION</p>
+    <h2>Your wallet is temporarily unavailable.</h2>
+    <p className="feature-copy">Circle Panda could not verify your balance, XP and transaction history. No estimated or default balance is shown. Your stored wallet data has not been changed.</p>
+    <p className="notice inline-notice">{notice}</p>
+    <button type="button" className="primary-button" onClick={() => void load()} disabled={loading}>{loading ? 'Checking wallet…' : 'Retry wallet check'}</button>
+  </section>;
 
   return <div className="wallet-page">
     {walletScreen === 'buy' ? <div className="wallet-shop-page"><button type="button" className="wallet-back-link" onClick={() => setWalletScreen('overview')}>← Back to wallet</button><section className="wallet-shop-hero"><div className="wallet-shop-coin"><WalletPandaCoin /></div><p className="eyebrow">CIRCLE PANDA · BC STORE</p><h2>Buy Panda Coins</h2><p>Choose a coin bundle for your Circle Panda wallet. Your BC balance never expires.</p></section><div className="coin-package-grid">{coinPackages.map(pack => <button type="button" key={pack.id} className={`coin-package-card ${selectedPackage===pack.id?'selected':''}`} onClick={() => setSelectedPackage(pack.id)}><span className="package-ribbon">{pack.id==='1200'?'POPULAR':'BC BUNDLE'}</span><span className="package-coin"><WalletPandaCoin /></span><strong>{Number(pack.coins).toLocaleString()} BC</strong><small>{pack.name} bundle</small><span className="package-price">{pack.price_ngn != null && Number(pack.price_ngn)>0 ? `₦${Number(pack.price_ngn).toLocaleString('en-NG')}` : 'Price not configured'}</span></button>)}</div><div className="wallet-checkout-note"><strong>Secure checkout setup required</strong><p>Purchases must be completed through a configured payment provider and verified server-side. No payment is taken and no coins are added until checkout is connected.</p><button type="button" className="primary-button full" disabled={busy || !chosenCoinPackage} onClick={() => void startCoinPurchase()}>{busy ? 'Preparing secure checkout…' : 'Continue to secure checkout ↗'}</button>{notice&&<p className="wallet-shop-notice">{notice}</p>}</div></div> : <>
