@@ -2303,7 +2303,6 @@ function WalletFeature({ userId }: { userId: string }) {
       return;
     }
     setLoading(true);
-    setLoadError(false);
     setNotice('');
     const [walletResult, xpResult, transactionResult, settingsResult, argumentsResult, adminResult] = await Promise.all([
       supabase.from('wallet_accounts').select('bc_balance,wc_balance').eq('user_id', userId).maybeSingle(),
@@ -2333,6 +2332,7 @@ function WalletFeature({ userId }: { userId: string }) {
     (settingsResult.data ?? []).forEach((s: {setting_key:string;numeric_value:number}) => { map[s.setting_key] = Number(s.numeric_value); });
     setSettings(map);
     setCoinPackages((argumentsResult.data ?? []) as CoinPackage[]);
+    setLoadError(false);
     setLoading(false);
   }
 
