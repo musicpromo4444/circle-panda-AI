@@ -17,17 +17,13 @@ A rebuild of Circle Panda using React, TypeScript, Vite, and Supabase.
 
 ## Current status
 
-The rebuilt database is online and healthy. All 78 public base tables have RLS enabled. The live migration ledger and committed repository migrations reconcile exactly at **153/153**. Storage has four buckets and 14 policies; 22 tables are published to Realtime, including notifications.
+Last checked: **2026-12-06**. The designated database is `ACTIVE_HEALTHY` (PostgreSQL 17.11). The live migration ledger contains **162 applied migrations**. All **78/78 public base tables** have row-level security enabled. The Realtime publication currently contains **23 tables**; Storage has **4 buckets**. This is a live database inventory, not a claim that the repository migration directory has been fully reconciled in this check.
 
-The owner account `circlepandaapp@gmail.com` remains an administrator and permanent VIP (`profiles.is_vip=true`, `profiles.vip_expires_at=NULL`). The three registered Supabase Edge Functions are `create-panda-account`, `initialize-coin-purchase`, and `paystack-webhook`.
+The owner account `circlepandaapp@gmail.com` was not modified in this session. Previously verified owner access remains documented in `BUILD_PROGRESS.md`; re-check it before any future role or VIP changes. The registered Edge Functions are `create-panda-account`, `initialize-coin-purchase`, and `paystack-webhook`.
 
-The latest production deployment is `dpl_EtuR6RyFd8wUvdFkCeJQHHJZgphX`, built from commit `2f7a5fea92122ba2389841f6f0312d543b2c33dd`, and is **READY** with the verified alias:
+Recent security work in the repository includes conversation-scoped message idempotency and revoking direct client wallet mutations. The latter commit's GitHub Actions workflow completed successfully (run **#865**). The current security advisor still reports **135 authenticated-callable SECURITY DEFINER functions** and disabled leaked-password protection. A static audit of the 14 `admin_*` SECURITY DEFINER routines found explicit role-check logic in all 14; the remaining warnings need function-by-function review rather than blanket revocation.
 
-- https://circle-panda-ai.vercel.app
-
-The large all-countries city-data bundle has been replaced by country-scoped deferred chunks. The latest build's main JavaScript chunk is 429.92 KB minified (122.51 KB gzip). Secondary feature panels are lazy-loaded. GitHub Actions now runs eight release/security contract tests and the production build.
-
-The production build is not, by itself, proof that all user journeys or payment integrations have passed acceptance testing. All six BC coin packages still need owner-set NGN prices before checkout can be tested. Paystack credentials and signed-webhook testing, Google/Apple OAuth credentials, a verifiable rewarded-ad callback, leaked-password protection, authenticated two-account tests, and browser/Android/desktop smoke tests remain launch gates. See [docs/LAUNCH_CHECKLIST.md](docs/LAUNCH_CHECKLIST.md) and [BUILD_PROGRESS.md](BUILD_PROGRESS.md).
+The production build is not, by itself, proof that all user journeys or payment integrations have passed acceptance testing. Owner configuration and acceptance gates remain: six BC package NGN prices, Paystack credentials and signed-webhook tests, Google/Apple OAuth credentials, a verifiable rewarded-ad callback, leaked-password protection, authenticated two-account tests, and browser/Android/desktop smoke tests. See [docs/LAUNCH_CHECKLIST.md](docs/LAUNCH_CHECKLIST.md) and [BUILD_PROGRESS.md](BUILD_PROGRESS.md).
 
 ## Local development
 
