@@ -260,32 +260,44 @@ export default function App() {
 
   async function markNotificationRead(notification: NotificationRow) {
     if (!supabase || !session || notification.read_at) return;
-    const readAt = new Date().toISOString();
-    const { error } = await supabase.from('notifications')
-      .update({ read_at: readAt })
-      .eq('id', notification.id)
-      .eq('user_id', session.user.id);
-    if (error) {
-      setNotificationsError(error.message);
-      return;
+    setNotificationsError('');
+    try {
+      const { data: changed, error } = await supabase.rpc('mark_notifications_read', {
+        p_notification_id: notification.id,
+      });
+      if (error) throw error;
+      if (Number(changed ?? 0) < 1) {
+        await loadNotifications();
+        return;
+      }
+      const readAt = new Date().toISOString();
+      setNotifications(rows => rows.map(row => row.id === notification.id ? { ...row, read_at: readAt } : row));
+      setNotificationUnreadCount(count => Math.max(0, count - 1));
+    } catch (error) {
+      setNotificationsError(error instanceof Error ? error.message : 'Could not mark this notification as read.');
+      await loadNotifications();
     }
-    setNotifications(rows => rows.map(row => row.id === notification.id ? { ...row, read_at: readAt } : row));
-    setNotificationUnreadCount(count => Math.max(0, count - 1));
   }
 
   async function markAllNotificationsRead() {
     if (!supabase || !session || notificationUnreadCount === 0) return;
-    const readAt = new Date().toISOString();
-    const { error } = await supabase.from('notifications')
-      .update({ read_at: readAt })
-      .eq('user_id', session.user.id)
-      .is('read_at', null);
-    if (error) {
-      setNotificationsError(error.message);
-      return;
+    setNotificationsError('');
+    try {
+      const { data: changed, error } = await supabase.rpc('mark_notifications_read', {
+        p_notification_id: null,
+      });
+      if (error) throw error;
+      if (Number(changed ?? 0) < 1) {
+        await loadNotifications();
+        return;
+      }
+      const readAt = new Date().toISOString();
+      setNotifications(rows => rows.map(row => row.read_at ? row : { ...row, read_at: readAt }));
+      setNotificationUnreadCount(0);
+    } catch (error) {
+      setNotificationsError(error instanceof Error ? error.message : 'Could not mark notifications as read.');
+      await loadNotifications();
     }
-    setNotifications(rows => rows.map(row => row.read_at ? row : { ...row, read_at: readAt }));
-    setNotificationUnreadCount(0);
   }
 
   async function openNotification(notification: NotificationRow) {
