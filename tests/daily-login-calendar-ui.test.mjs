@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getDailyLoginCalendar } from '../src/lib/dailyLoginCalendar.ts';
+import { getDailyLoginCalendar } from '../src/lib/dailyLoginCalendar.mjs';
 
 test('daily login calendar follows the saved timezone rather than UTC', () => {
   const now = new Date('2026-12-09T01:30:00.000Z');
