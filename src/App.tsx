@@ -2,7 +2,7 @@ import { Fragment, lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase, supabaseConfigured } from './lib/supabase';
-import { getDailyLoginCalendar } from './lib/dailyLoginCalendar';
+import { getDailyLoginCalendar } from './lib/dailyLoginCalendar.mjs';
 import LocationFields, { CountryDropdown, type LocationValue } from './components/LocationFields';
 import GlobalActionSlot from './components/GlobalActionSlot';
 import AdPlacement from './components/AdPlacement';
