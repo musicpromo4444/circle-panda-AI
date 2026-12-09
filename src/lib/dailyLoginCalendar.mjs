@@ -1,4 +1,4 @@
-const weekdayKeys = ['daily_login_sunday','daily_login_monday','daily_login_tuesday','daily_login_wednesday','daily_login_thursday','daily_login_friday','daily_login_saturday'] as const;
+const weekdayKeys = ['daily_login_sunday','daily_login_monday','daily_login_tuesday','daily_login_wednesday','daily_login_thursday','daily_login_friday','daily_login_saturday'];
 
 function zonedMidnightUtc(dateKey: string, timeZone: string): string {
   const [year, month, day] = dateKey.split('-').map(Number);
