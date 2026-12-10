@@ -6,10 +6,10 @@ const sql = await readFile(new URL('../docs/user-xp-writer-chain-audit.sql', imp
 const doc = await readFile(new URL('../docs/USER_XP_WRITER_CHAIN_FINDINGS.md', import.meta.url), 'utf8');
 
 test('XP writer audit remains read-only', () => {
-  assert.match(sql, /information_schema\\.role_table_grants/);
-  assert.match(sql, /pg_catalog\\.pg_proc/);
-  assert.match(sql, /pg_catalog\\.pg_trigger/);
-  assert.doesNotMatch(sql, /\\b(?:insert|update|delete|alter|drop|grant|revoke|truncate)\\s+/i);
+  assert.match(sql, /information_schema\.role_table_grants/);
+  assert.match(sql, /pg_catalog\.pg_proc/);
+  assert.match(sql, /pg_catalog\.pg_trigger/);
+  assert.doesNotMatch(sql, /\b(?:insert|update|delete|alter|drop|grant|revoke|truncate)\s+/i);
 });
 
 test('audit covers all four verified XP writer functions', () => {
@@ -20,7 +20,7 @@ test('audit covers all four verified XP writer functions', () => {
 });
 
 test('audit enumerates indirect activity trigger entry points', () => {
-  assert.match(sql, /p\\.proname = 'log_activity_and_reward'/);
+  assert.match(sql, /p\.proname = 'log_activity_and_reward'/);
   for (const table of ['event_attendees', 'events', 'feed_posts', 'group_members', 'messages', 'post_comments']) {
     assert.ok(doc.includes(table), 'missing trigger source ' + table);
   }
