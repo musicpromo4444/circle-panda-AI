@@ -23,7 +23,7 @@ test('daily login claims serialize per member and reject a second claim on the s
 });
 
 test('daily login reward remains authenticated-only and delegates XP to the established reward function', () => {
-  assert.match(migration, /v_uid := auth\.uid\(\)/i);
+  assert.match(migration, /v_uid\s+uuid\s*:=\s*auth\.uid\(\)/i);
   assert.match(migration, /if v_uid is null then[\s\S]*raise exception 'Sign in is required'/i);
   assert.match(migration, /perform public\.award_xp_for_activity\(v_uid, 'daily_login', v_ref\)/i);
   assert.match(migration, /revoke all on function public\.award_daily_login_xp\(\) from public, anon/i);
