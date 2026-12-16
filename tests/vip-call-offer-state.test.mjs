@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const migration = readFileSync(
-  path.join(root, 'supabase/migrations/20261216194800_keep_vip_call_ringing_until_recipient_accepts.sql'),
+  path.join(root, 'supabase/migrations/20261216184833_keep_vip_call_ringing_until_recipient_accepts.sql'),
   'utf8',
 );
 
