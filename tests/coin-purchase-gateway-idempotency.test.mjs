@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const migration = readFileSync(
-  path.join(root, 'supabase/migrations/20261218192000_prevent_reusing_paystack_transaction_for_coin_orders.sql'),
+  path.join(root, 'supabase/migrations/20261218182101_prevent_reusing_paystack_transaction_for_coin_orders.sql'),
   'utf8',
 );
 
