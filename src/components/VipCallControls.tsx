@@ -100,9 +100,12 @@ export default function VipCallControls({ userId, threadId, otherName, otherIsVi
       if(!myVip)throw new Error('An active VIP membership is required.');
       if(!otherIsVip)throw new Error('VIP calling is available only between active VIP members.');
       setKind(type);setStatus('connecting');
+      // Request device permission before creating a server-side ringing call. A denied
+      // permission must not leave the recipient with an incoming call they cannot answer.
+      const stream=await media(type);
       const {data,error}=await supabase.rpc('start_vip_private_call',{p_thread_id:threadId,p_call_type:type});if(error)throw error;
       const id=(data as {id:string}).id;callIdRef.current=id;
-      const pc=await makePeer(id);const stream=await media(type);stream.getTracks().forEach(t=>pc.addTrack(t,stream));
+      const pc=await makePeer(id);stream.getTracks().forEach(t=>pc.addTrack(t,stream));
       const offer=await pc.createOffer();await pc.setLocalDescription(offer);
       const saved=await supabase.rpc('set_vip_call_offer',{p_call_id:id,p_offer:offer});if(saved.error)throw saved.error;
       setActive({id,thread_id:threadId,caller_id:userId,recipient_id:'',call_type:type,status:'ringing',offer,answer:null});setStatus('ringing');
