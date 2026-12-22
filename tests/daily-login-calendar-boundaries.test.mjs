@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const migrationPath = path.join(
   root,
-  'supabase/migrations/20261207192200_make_daily_login_reward_profile_timezone_aware.sql',
+  'supabase/migrations/20261207182238_make_daily_login_reward_profile_timezone_aware.sql',
 );
 const sql = readFileSync(migrationPath, 'utf8');
 
@@ -23,9 +23,9 @@ function localCalendarDate(instant, timeZone) {
 }
 
 test('daily-login SQL derives the claim date from the saved IANA timezone', () => {
-  assert.match(sql, /select p\.timezone[\s\S]*from public\.profiles p[\s\S]*where p\.id = v_uid/i);
-  assert.match(sql, /pg_catalog\.now\(\) at time zone v_timezone/i);
-  assert.match(sql, /e\.created_at at time zone v_timezone/i);
+  assert.match(sql, /select p\\.timezone[\\s\\S]*from public\\.profiles p[\\s\\S]*where p\\.id = v_uid/i);
+  assert.match(sql, /pg_catalog\\.now\\(\\) at time zone v_timezone/i);
+  assert.match(sql, /e\\.created_at at time zone v_timezone/i);
 });
 
 test('daily-login calendar boundary follows the member local date, not UTC date', () => {
@@ -53,5 +53,5 @@ test('daylight-saving transitions do not assume a fixed timezone offset', () => 
 });
 
 test('invalid or missing saved timezone falls back to UTC in the database function', () => {
-  assert.match(sql, /v_timezone is null or not exists[\s\S]*pg_catalog\.pg_timezone_names[\s\S]*v_timezone := 'UTC'/i);
+  assert.match(sql, /v_timezone is null or not exists[\\s\\S]*pg_catalog\\.pg_timezone_names[\\s\\S]*v_timezone := 'UTC'/i);
 });
