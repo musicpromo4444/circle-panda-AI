@@ -19,6 +19,7 @@ export default function VipCallControls({ userId, threadId, otherName, otherIsVi
   const localRef = useRef<MediaStream|null>(null);
   const callIdRef = useRef('');
   const appliedRef = useRef<Set<string>>(new Set());
+  const notifiedCallIdsRef = useRef<Set<string>>(new Set());
   const busyRef = useRef(false);
   const localVideoRef = useRef<HTMLVideoElement|null>(null);
   const remoteVideoRef = useRef<HTMLVideoElement|null>(null);
@@ -40,6 +41,18 @@ export default function VipCallControls({ userId, threadId, otherName, otherIsVi
     const timer=window.setInterval(()=>void refresh(),3000);
     return()=>{live=false;window.clearInterval(timer);};
   },[userId,threadId]);
+
+  useEffect(()=>{
+    if(!incoming.length||typeof Notification==='undefined'||Notification.permission!=='granted')return;
+    for(const call of incoming){
+      if(notifiedCallIdsRef.current.has(call.id))continue;
+      notifiedCallIdsRef.current.add(call.id);
+      if(document.visibilityState==='visible')continue;
+      const notification=new Notification('Incoming VIP '+call.call_type+' call',{body:'Someone is calling you on Circle Panda.',tag:'circle-panda-vip-call-'+call.id});
+      notification.onclick=()=>{window.focus();notification.close();};
+    }
+    if(notifiedCallIdsRef.current.size>100)notifiedCallIdsRef.current.clear();
+  },[incoming]);
 
   useEffect(()=>{if(localVideoRef.current&&localRef.current)localVideoRef.current.srcObject=localRef.current;},[status,kind]);
   useEffect(()=>{if(remoteVideoRef.current&&remoteStream)remoteVideoRef.current.srcObject=remoteStream;},[remoteStream,status]);
