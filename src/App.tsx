@@ -1034,7 +1034,7 @@ function MessagesFeature({ userId }: { userId: string }) {
     setOpenConversation(conversationId);
     setLastMessageSender(previous => ({ ...previous, [conversationId]: userId }));
     const [messageResult, readResult] = await Promise.all([
-      supabase.from('messages').select('id,conversation_id,sender_id,body,created_at')
+      supabase.from('messages').select('id,conversation_id,sender_id,body,created_at,reply_to_message_id,media_type,media_path,view_once')
         .eq('conversation_id', conversationId).order('created_at', { ascending: true }).limit(200),
       supabase.rpc('mark_direct_thread_read', { p_thread_id: conversationId }),
     ]);
