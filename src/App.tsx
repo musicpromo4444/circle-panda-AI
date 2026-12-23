@@ -85,8 +85,6 @@ export default function App() {
   const [vipPostIds, setVipPostIds] = useState<Set<string>>(() => new Set());
   const [, setIsVipMember] = useState(false);
   const [draft, setDraft] = useState('');
-  const [mediaFile, setMediaFile] = useState<File | null>(null);
-  const [mediaUrls, setMediaUrls] = useState<Record<string,string>>({});
   const [posting, setPosting] = useState(false);
   const publishLock = useRef(false);
   const postMessageLocks = useRef(new Set<string>());
@@ -967,6 +965,8 @@ function MessagesFeature({ userId }: { userId: string }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [openConversation, setOpenConversation] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
+  const [mediaFile, setMediaFile] = useState<File | null>(null);
+  const [mediaUrls, setMediaUrls] = useState<Record<string,string>>({});
   const [busyId, setBusyId] = useState('');
   const [busy, setBusy] = useState(false);
   const [messageNotice, setMessageNotice] = useState('');
