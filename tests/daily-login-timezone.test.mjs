@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const migration = readFileSync(
-  path.join(root, 'supabase/migrations/20261207192200_make_daily_login_reward_profile_timezone_aware.sql'),
+  path.join(root, 'supabase/migrations/20261207182238_make_daily_login_reward_profile_timezone_aware.sql'),
   'utf8',
 );
 
