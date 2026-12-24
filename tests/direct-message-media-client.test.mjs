@@ -25,3 +25,14 @@ test('private attachment retrieval uses short-lived signed URLs, never public UR
   assert.match(app, /createSignedUrl\(message\.media_path, 300\)/);
   assert.doesNotMatch(app, /from\('direct-message-media'\)\.getPublicUrl/);
 });
+
+test('signed attachment URLs are refreshed after their five-minute lifetime', () => {
+  assert.match(app, /expiresAt: Date\.now\(\) \+ 295_000/);
+  assert.match(app, /cached\.expiresAt > Date\.now\(\)/);
+  assert.match(app, /mediaUrls\[m\.id\]\?\.expiresAt > Date\.now\(\)/);
+  assert.match(app, /Refresh private attachment/);
+});
+
+test('closing a conversation clears cached private attachment URLs', () => {
+  assert.match(app, /setOpenConversation\(null\);setMessages\(\[\]\);setMediaUrls\(\{\}\)/);
+});
