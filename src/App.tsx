@@ -966,7 +966,7 @@ function MessagesFeature({ userId }: { userId: string }) {
   const [openConversation, setOpenConversation] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [mediaFile, setMediaFile] = useState<File | null>(null);
-  const [mediaUrls, setMediaUrls] = useState<Record<string,string>>({});
+  const [mediaUrls, setMediaUrls] = useState<Record<string,{url:string;expiresAt:number}>>({});
   const [busyId, setBusyId] = useState('');
   const [busy, setBusy] = useState(false);
   const [messageNotice, setMessageNotice] = useState('');
@@ -1112,14 +1112,18 @@ function MessagesFeature({ userId }: { userId: string }) {
 
   async function openDirectMedia(message: ChatMessage) {
     if (!supabase || !message.media_path || message.view_once) return;
-    if (mediaUrls[message.id]) return;
+    const cached = mediaUrls[message.id];
+    if (cached && cached.expiresAt > Date.now()) return;
     setMessageNotice('');
     const { data, error } = await supabase.storage.from('direct-message-media').createSignedUrl(message.media_path, 300);
     if (error || !data?.signedUrl) {
       setMessageNotice(error?.message || 'This attachment is not available to your account.');
       return;
     }
-    setMediaUrls(current => ({ ...current, [message.id]: data.signedUrl }));
+    setMediaUrls(current => ({
+      ...current,
+      [message.id]: { url: data.signedUrl, expiresAt: Date.now() + 295_000 },
+    }));
   }
 
   async function sendMessage(event: FormEvent<HTMLFormElement>) {
@@ -1202,7 +1206,7 @@ function MessagesFeature({ userId }: { userId: string }) {
       </section>}
     </div>
     <section className="chat-panel">
-      {openConversation ? <><header className="chat-header"><div className="request-avatar">🐼</div><div><strong>{conversationTitle(openConversation)}</strong><p>Only conversation members can read messages.</p>{datingTimerLabel && <small className={datingFreeRemaining > 0 ? 'dating-chat-timer active' : 'dating-chat-timer expired'}>{datingTimerLabel}</small>}</div><div className="chat-header-actions"><button className="text-action" onClick={() => void blockConversationUser()} disabled={busy}>Block</button><button className="text-action" onClick={() => {setOpenConversation(null);setMessages([]);}}>Close ×</button></div></header><Suspense fallback={<div className="empty-state">Loading call controls…</div>}><VipCallControls userId={userId} threadId={openConversation} otherName={conversationTitle(openConversation)} otherIsVip={vipMessageUserIds.has((requests.find(r => r.conversation_id === openConversation)?.sender_id === userId ? requests.find(r => r.conversation_id === openConversation)?.recipient_id : requests.find(r => r.conversation_id === openConversation)?.sender_id) || '')} /></Suspense><div className="chat-history">{messages.map(m => <div key={m.id} className={m.sender_id === userId ? 'chat-bubble mine' : 'chat-bubble'}><p>{m.body}</p>{m.media_path && <div className="direct-media-message">{mediaUrls[m.id] ? <>{m.media_type === 'image' ? <img src={mediaUrls[m.id]} alt="Shared attachment" /> : m.media_type === 'video' ? <video src={mediaUrls[m.id]} controls /> : <audio src={mediaUrls[m.id]} controls />}</> : <button type="button" className="text-action" onClick={() => void openDirectMedia(m)}>Open private attachment ↗</button>}</div>}<small>{new Date(m.created_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</small></div>)}{!messages.length && <div className="empty-state compact"><p>Say hello and start the conversation.</p></div>}</div><form className="chat-compose" onSubmit={sendMessage}><label className="group-media-picker" title="Attach image, video or audio">＋<input type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,audio/mpeg,audio/mp4,audio/ogg,audio/webm" onChange={e => { const file = e.currentTarget.files?.[0] || null; if (file && file.size > 50 * 1024 * 1024) { setMessageNotice('Attachments must be 50 MB or smaller.'); setMediaFile(null); } else { setMediaFile(file); setMessageNotice(''); } }} /></label><input value={draft} onChange={e => { if (e.target.value !== draft) messageIdempotencyKey.current = ''; setDraft(e.target.value); }} placeholder={mediaFile ? mediaFile.name : 'Write a message…'} maxLength={4000} /><button className="primary-button" disabled={busy || (!draft.trim() && !mediaFile)}>{busy ? 'Sending…' : 'Send ↗'}</button></form></> : <div className="chat-placeholder"><span>↗</span><h3>Your conversations live here.</h3><p>Choose a chat or accept a request to begin messaging.</p></div>}
+      {openConversation ? <><header className="chat-header"><div className="request-avatar">🐼</div><div><strong>{conversationTitle(openConversation)}</strong><p>Only conversation members can read messages.</p>{datingTimerLabel && <small className={datingFreeRemaining > 0 ? 'dating-chat-timer active' : 'dating-chat-timer expired'}>{datingTimerLabel}</small>}</div><div className="chat-header-actions"><button className="text-action" onClick={() => void blockConversationUser()} disabled={busy}>Block</button><button className="text-action" onClick={() => {setOpenConversation(null);setMessages([]);setMediaUrls({});}}>Close ×</button></div></header><Suspense fallback={<div className="empty-state">Loading call controls…</div>}><VipCallControls userId={userId} threadId={openConversation} otherName={conversationTitle(openConversation)} otherIsVip={vipMessageUserIds.has((requests.find(r => r.conversation_id === openConversation)?.sender_id === userId ? requests.find(r => r.conversation_id === openConversation)?.recipient_id : requests.find(r => r.conversation_id === openConversation)?.sender_id) || '')} /></Suspense><div className="chat-history">{messages.map(m => <div key={m.id} className={m.sender_id === userId ? 'chat-bubble mine' : 'chat-bubble'}><p>{m.body}</p>{m.media_path && <div className="direct-media-message">{mediaUrls[m.id]?.expiresAt > Date.now() ? <>{m.media_type === 'image' ? <img src={mediaUrls[m.id].url} alt="Shared attachment" /> : m.media_type === 'video' ? <video src={mediaUrls[m.id].url} controls /> : <audio src={mediaUrls[m.id].url} controls />}</> : <button type="button" className="text-action" onClick={() => void openDirectMedia(m)}>{mediaUrls[m.id] ? 'Refresh private attachment ↻' : 'Open private attachment ↗'}</button>}</div>}<small>{new Date(m.created_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</small></div>)}{!messages.length && <div className="empty-state compact"><p>Say hello and start the conversation.</p></div>}</div><form className="chat-compose" onSubmit={sendMessage}><label className="group-media-picker" title="Attach image, video or audio">＋<input type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,audio/mpeg,audio/mp4,audio/ogg,audio/webm" onChange={e => { const file = e.currentTarget.files?.[0] || null; if (file && file.size > 50 * 1024 * 1024) { setMessageNotice('Attachments must be 50 MB or smaller.'); setMediaFile(null); } else { setMediaFile(file); setMessageNotice(''); } }} /></label><input value={draft} onChange={e => { if (e.target.value !== draft) messageIdempotencyKey.current = ''; setDraft(e.target.value); }} placeholder={mediaFile ? mediaFile.name : 'Write a message…'} maxLength={4000} /><button className="primary-button" disabled={busy || (!draft.trim() && !mediaFile)}>{busy ? 'Sending…' : 'Send ↗'}</button></form></> : <div className="chat-placeholder"><span>↗</span><h3>Your conversations live here.</h3><p>Choose a chat or accept a request to begin messaging.</p></div>}
     </section>
   </section>;
 }
