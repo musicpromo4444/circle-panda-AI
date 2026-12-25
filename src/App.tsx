@@ -1133,6 +1133,10 @@ function MessagesFeature({ userId }: { userId: string }) {
     setBusy(true); setMessageNotice('');
     const body = draft.trim();
     let uploadedPath = '';
+    // A transport failure can happen after Postgres committed the message. Preserve
+    // the uploaded object in that ambiguous case so an idempotent retry cannot point
+    // at a file that the previous attempt already deleted.
+    let cleanupUploadedObject = true;
     if (!messageIdempotencyKey.current) messageIdempotencyKey.current = crypto.randomUUID();
     try {
       let mediaType: 'image' | 'video' | 'audio' | null = null;
@@ -1150,6 +1154,7 @@ function MessagesFeature({ userId }: { userId: string }) {
         const { error: uploadError } = await supabase.storage.from('direct-message-media').upload(uploadedPath, mediaFile, { upsert: false, contentType: mediaFile.type });
         if (uploadError) throw uploadError;
       }
+      cleanupUploadedObject = false;
       const { error } = await supabase.rpc('send_dm_message', {
         p_thread_id: openConversation,
         p_body: body || (mediaFile ? 'Shared media' : ''),
@@ -1157,11 +1162,16 @@ function MessagesFeature({ userId }: { userId: string }) {
         p_media_type: mediaType,
         p_idempotency_key: messageIdempotencyKey.current,
       });
-      if (error) throw error;
+      if (error) {
+        // A PostgREST response with an HTTP status is a definite rejection.
+        // A status-less transport error is ambiguous: keep the object for safe retry.
+        cleanupUploadedObject = typeof (error as { status?: unknown }).status === 'number';
+        throw error;
+      }
       messageIdempotencyKey.current = '';
       setDraft(''); setMediaFile(null); await loadMessages(openConversation);
     } catch (error) {
-      if (uploadedPath) await supabase.storage.from('direct-message-media').remove([uploadedPath]).catch(() => undefined);
+      if (uploadedPath && cleanupUploadedObject) await supabase.storage.from('direct-message-media').remove([uploadedPath]).catch(() => undefined);
       setMessageNotice(error instanceof Error ? error.message : 'Message could not be sent. Please try again.');
     } finally {
       sendingLock.current = false;
