@@ -36,3 +36,9 @@ test('signed attachment URLs are refreshed after their five-minute lifetime', ()
 test('closing a conversation clears cached private attachment URLs', () => {
   assert.match(app, /setOpenConversation\(null\);setMessages\(\[\]\);setMediaUrls\(\{\}\)/);
 });
+test('ambiguous message transport failures preserve uploaded media for idempotent retry', () => {
+  assert.match(app, /let cleanupUploadedObject = true/);
+  assert.match(app, /cleanupUploadedObject = false;[\\s\\S]*?const \{ error \} = await supabase\.rpc\('send_dm_message'/);
+  assert.match(app, /cleanupUploadedObject = typeof \(error as \{ status\?: unknown \}\)\.status === 'number'/);
+  assert.match(app, /if \(uploadedPath && cleanupUploadedObject\) await supabase\.storage\.from\('direct-message-media'\)\.remove/);
+});
