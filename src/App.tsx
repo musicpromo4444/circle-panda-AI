@@ -2287,6 +2287,8 @@ function WalletFeature({ userId }: { userId: string }) {
   const [xpTotal, setXpTotal] = useState(0);
   const [levelName, setLevelName] = useState('Novice');
   const [transactions, setTransactions] = useState<WalletTransactionRow[]>([]);
+  const [hasMoreTransactions, setHasMoreTransactions] = useState(false);
+  const [loadingMoreTransactions, setLoadingMoreTransactions] = useState(false);
   const [coinPackages, setCoinPackages] = useState<CoinPackage[]>([]);
   const [settings, setSettings] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
@@ -2300,7 +2302,7 @@ function WalletFeature({ userId }: { userId: string }) {
     const [walletResult, xpResult, transactionResult, settingsResult, argumentsResult, adminResult] = await Promise.all([
       supabase.from('wallet_accounts').select('bc_balance,wc_balance').eq('user_id', userId).maybeSingle(),
       supabase.from('user_xp').select('xp_total,level_name').eq('user_id', userId).maybeSingle(),
-      supabase.from('wallet_transactions').select('id,currency,amount,reason,created_at').eq('user_id', userId).order('created_at', {ascending:false}).limit(20),
+      supabase.rpc('get_my_wallet_transactions', { p_before_created_at: null, p_before_id: null, p_limit: 21 }),
       supabase.from('economy_settings').select('setting_key,numeric_value'),
       supabase.rpc('get_coin_packages'),
       supabase.from('user_roles').select('role').eq('user_id',userId).eq('role','admin').maybeSingle(),
@@ -2309,7 +2311,9 @@ function WalletFeature({ userId }: { userId: string }) {
     setIsAdminUnlimited(adminUnlimited);
     if (walletResult.data) { setBcBalance(adminUnlimited ? 0 : Number(walletResult.data.bc_balance)); setWcBalance(Number(walletResult.data.wc_balance)); }
     if (xpResult.data) { setXpTotal(Number(xpResult.data.xp_total)); setLevelName(xpResult.data.level_name); }
-    setTransactions((transactionResult.data ?? []) as WalletTransactionRow[]);
+    const initialTransactions = (transactionResult.data ?? []) as WalletTransactionRow[];
+    setTransactions(initialTransactions.slice(0, 20));
+    setHasMoreTransactions(initialTransactions.length > 20);
     const map: Record<string,number> = {};
     (settingsResult.data ?? []).forEach((s: {setting_key:string;numeric_value:number}) => { map[s.setting_key] = Number(s.numeric_value); });
     setSettings(map);
@@ -2356,6 +2360,23 @@ function WalletFeature({ userId }: { userId: string }) {
     return reason.replace(/^reward:/,'').replace(/^message_cost:/,'message cost · ').replaceAll('_',' ');
   }
 
+  async function loadMoreTransactions() {
+    if (!supabase || loadingMoreTransactions || !hasMoreTransactions || transactions.length === 0) return;
+    const last = transactions[transactions.length - 1];
+    setLoadingMoreTransactions(true);
+    try {
+      const { data, error } = await supabase.rpc('get_my_wallet_transactions', {
+        p_before_created_at: last.created_at, p_before_id: last.id, p_limit: 21,
+      });
+      if (error) throw error;
+      const page = (data ?? []) as WalletTransactionRow[];
+      setTransactions(current => [...current, ...page.slice(0, 20)]);
+      setHasMoreTransactions(page.length > 20);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Could not load more wallet activity.');
+    } finally { setLoadingMoreTransactions(false); }
+  }
+
   return <div className="wallet-page">
     {walletScreen === 'buy' ? <div className="wallet-shop-page"><button type="button" className="wallet-back-link" onClick={() => setWalletScreen('overview')}>← Back to wallet</button><section className="wallet-shop-hero"><div className="wallet-shop-coin"><WalletPandaCoin /></div><p className="eyebrow">CIRCLE PANDA · BC STORE</p><h2>Buy Panda Coins</h2><p>Choose a coin bundle for your Circle Panda wallet. Your BC balance never expires.</p></section><div className="coin-package-grid">{coinPackages.map(pack => <button type="button" key={pack.id} className={`coin-package-card ${selectedPackage===pack.id?'selected':''}`} onClick={() => setSelectedPackage(pack.id)}><span className="package-ribbon">{pack.id==='1200'?'POPULAR':'BC BUNDLE'}</span><span className="package-coin"><WalletPandaCoin /></span><strong>{Number(pack.coins).toLocaleString()} BC</strong><small>{pack.name} bundle</small><span className="package-price">{pack.price_ngn != null && Number(pack.price_ngn)>0 ? `₦${Number(pack.price_ngn).toLocaleString('en-NG')}` : 'Price not configured'}</span></button>)}</div><div className="wallet-checkout-note"><strong>Secure checkout setup required</strong><p>Purchases must be completed through a configured payment provider and verified server-side. No payment is taken and no coins are added until checkout is connected.</p><button type="button" className="primary-button full" disabled={busy || !chosenCoinPackage} onClick={() => void startCoinPurchase()}>{busy ? 'Preparing secure checkout…' : 'Continue to secure checkout ↗'}</button>{notice&&<p className="wallet-shop-notice">{notice}</p>}</div></div> : <>
     <div className="wallet-purchase-actions"><button type="button" className="buy-coins-button" onClick={() => { setNotice(''); setWalletScreen('buy'); }}><span aria-hidden="true">◈</span> Buy Coins <span aria-hidden="true">↗</span></button><button type="button" className="free-bc-button" onClick={startFreeAdReward} title="Requires a verified rewarded-ad provider"><span aria-hidden="true">▷</span> Rewarded ads paused <span aria-hidden="true">↗</span></button></div>
@@ -2365,6 +2386,7 @@ function WalletFeature({ userId }: { userId: string }) {
     <div className="wallet-actions"><div><h3>Daily login reward</h3><p>Claim once per day when you first open Circle Panda. Monday 5 BC · Tuesday 10 BC · Wednesday 5 BC · Thursday 10 BC · Friday–Sunday 50 BC.</p></div><span className="daily-completed-label">Daily claim</span></div>
     <section className="wallet-history"><div className="section-title-row"><div><h2>Wallet activity</h2><p>Latest rewards and message charges.</p></div><span className="count-pill">{transactions.length} RECORDS</span></div>
       {loading ? <div className="empty-state">Loading wallet…</div> : transactions.length ? transactions.map(t => <article className="transaction-row" key={t.id}><span className={t.amount >= 0 ? 'transaction-icon credit' : 'transaction-icon debit'}>{t.amount >= 0 ? '+' : '−'}</span><div><strong>{formatReason(t.reason)}</strong><small>{new Date(t.created_at).toLocaleString()}</small></div><b className={t.amount >= 0 ? 'amount-credit' : 'amount-debit'}>{t.amount > 0 ? '+' : ''}{t.amount} {t.currency}</b></article>) : <div className="empty-state compact"><p>Your wallet transactions will appear here.</p></div>}
+      {hasMoreTransactions && <button type="button" className="secondary-button full" disabled={loadingMoreTransactions} onClick={() => void loadMoreTransactions()}>{loadingMoreTransactions ? 'Loading more activity…' : 'Load more activity'}</button>}
     </section>
     </>}
     <section className="economy-rules"><div className="section-title-row"><div><h2>Current economy rules</h2><p>Values are loaded from admin-controlled settings.</p></div></div><div className="rules-grid"><div><span>Regular message</span><strong>{settings.chat_message_cost ?? 1} BC</strong></div><div><span>Dating messages after free period</span><strong>{settings.dating_message_cost ?? 1} BC</strong></div><div><span>Dating free period</span><strong>{settings.dating_free_hours ?? 72} hours</strong></div><div><span>Rewarded ad payouts</span><strong>Paused</strong></div><div><span>Reward verification</span><strong>Provider required</strong></div><div><span>Extra vote</span><strong>{settings.extra_vote_cost ?? 50} BC</strong></div></div><p className="economy-footnote">Ad rewards remain locked until a trusted ad-completion callback is connected. This prevents reward claims without a verified ad view.</p></section>
