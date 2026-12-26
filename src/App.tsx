@@ -2239,6 +2239,23 @@ function ProfileFeature({ userId }: { userId:string }) {
   const {data:members,error:memberError}=await supabase.from('conversation_members').select('conversation_id').eq('user_id',userId);
   if(memberError){setNotice('Your export could not be prepared: '+memberError.message);return;}
   const conversationIds=[...new Set((members??[]).map(row=>row.conversation_id as string))];
+  // Export the complete wallet ledger through the member-scoped keyset RPC.
+  // A single PostgREST select can be capped by the project's max-row setting.
+  const walletTransactions: WalletTransactionRow[] = [];
+  let walletCursor: { created_at: string; id: string } | null = null;
+  while (true) {
+   const {data,error}=await supabase.rpc('get_my_wallet_transactions',{
+    p_before_created_at:walletCursor?.created_at??null,
+    p_before_id:walletCursor?.id??null,
+    p_limit:50
+   });
+   if(error){setNotice('Your export could not include wallet history: '+error.message);return;}
+   const page=(data??[]) as WalletTransactionRow[];
+   walletTransactions.push(...page);
+   if(page.length<50)break;
+   const last=page[page.length-1];
+   walletCursor={created_at:last.created_at,id:last.id};
+  }
   const requests=[
    supabase.from('feed_posts').select('*').eq('author_id',userId).limit(5000),
    supabase.from('post_comments').select('*').eq('author_id',userId).limit(5000),
@@ -2248,7 +2265,7 @@ function ProfileFeature({ userId }: { userId:string }) {
    supabase.from('event_attendees').select('*').eq('user_id',userId).limit(5000),
    supabase.from('group_members').select('*').eq('user_id',userId).limit(5000),
    supabase.from('message_requests').select('*').or('sender_id.eq.'+userId+',recipient_id.eq.'+userId).limit(5000),
-   supabase.from('wallet_transactions').select('*').eq('user_id',userId).limit(5000),
+   Promise.resolve({data:walletTransactions,error:null}),
    supabase.from('notifications').select('*').eq('user_id',userId).limit(5000),
    supabase.from('user_blocks').select('*').eq('blocker_id',userId).limit(5000),
    supabase.from('crush_posts').select('*').eq('user_id',userId).limit(5000),
