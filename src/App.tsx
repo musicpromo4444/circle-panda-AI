@@ -965,6 +965,8 @@ function MessagesFeature({ userId }: { userId: string }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [openConversation, setOpenConversation] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
+  const [mediaFile, setMediaFile] = useState<File | null>(null);
+  const [mediaUrls, setMediaUrls] = useState<Record<string,{url:string;expiresAt:number}>>({});
   const [busyId, setBusyId] = useState('');
   const [busy, setBusy] = useState(false);
   const [messageNotice, setMessageNotice] = useState('');
@@ -1032,12 +1034,15 @@ function MessagesFeature({ userId }: { userId: string }) {
     setOpenConversation(conversationId);
     setLastMessageSender(previous => ({ ...previous, [conversationId]: userId }));
     const [messageResult, readResult] = await Promise.all([
-      supabase.from('messages').select('id,conversation_id,sender_id,body,created_at')
+      supabase.from('messages').select('id,conversation_id,sender_id,body,created_at,reply_to_message_id,media_type,media_path,view_once')
         .eq('conversation_id', conversationId).order('created_at', { ascending: true }).limit(200),
       supabase.rpc('mark_direct_thread_read', { p_thread_id: conversationId }),
     ]);
     if (messageResult.error) setMessageNotice(messageResult.error.message);
-    else setMessages((messageResult.data ?? []) as ChatMessage[]);
+    else {
+      setMessages((messageResult.data ?? []) as ChatMessage[]);
+      setMediaUrls({});
+    }
     if (readResult.error) setMessageNotice(current => current || 'Messages opened, but read status could not be updated: ' + readResult.error.message);
   }
 
@@ -1105,23 +1110,68 @@ function MessagesFeature({ userId }: { userId: string }) {
     }
   }
 
+  async function openDirectMedia(message: ChatMessage) {
+    if (!supabase || !message.media_path || message.view_once) return;
+    const cached = mediaUrls[message.id];
+    if (cached && cached.expiresAt > Date.now()) return;
+    setMessageNotice('');
+    const { data, error } = await supabase.storage.from('direct-message-media').createSignedUrl(message.media_path, 300);
+    if (error || !data?.signedUrl) {
+      setMessageNotice(error?.message || 'This attachment is not available to your account.');
+      return;
+    }
+    setMediaUrls(current => ({
+      ...current,
+      [message.id]: { url: data.signedUrl, expiresAt: Date.now() + 295_000 },
+    }));
+  }
+
   async function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!supabase || !openConversation || !draft.trim() || sendingLock.current) return;
+    if (!supabase || !openConversation || (!draft.trim() && !mediaFile) || sendingLock.current) return;
     sendingLock.current = true;
     setBusy(true); setMessageNotice('');
     const body = draft.trim();
+    let uploadedPath = '';
+    // A transport failure can happen after Postgres committed the message. Preserve
+    // the uploaded object in that ambiguous case so an idempotent retry cannot point
+    // at a file that the previous attempt already deleted.
+    let cleanupUploadedObject = true;
     if (!messageIdempotencyKey.current) messageIdempotencyKey.current = crypto.randomUUID();
     try {
+      let mediaType: 'image' | 'video' | 'audio' | null = null;
+      if (mediaFile) {
+        const allowed: Record<string, 'image' | 'video' | 'audio'> = {
+          'image/jpeg':'image','image/png':'image','image/webp':'image','image/gif':'image',
+          'video/mp4':'video','video/webm':'video',
+          'audio/mpeg':'audio','audio/mp4':'audio','audio/ogg':'audio','audio/webm':'audio',
+        };
+        mediaType = allowed[mediaFile.type] ?? null;
+        if (!mediaType) throw new Error('Choose a supported image, video or audio file.');
+        if (mediaFile.size > 50 * 1024 * 1024) throw new Error('Attachments must be 50 MB or smaller.');
+        const extension = mediaFile.name.includes('.') ? mediaFile.name.split('.').pop()?.replace(/[^a-z0-9]/gi, '').toLowerCase() : '';
+        uploadedPath = userId + '/' + openConversation + '/' + crypto.randomUUID() + (extension ? '.' + extension : '');
+        const { error: uploadError } = await supabase.storage.from('direct-message-media').upload(uploadedPath, mediaFile, { upsert: false, contentType: mediaFile.type });
+        if (uploadError) throw uploadError;
+      }
+      cleanupUploadedObject = false;
       const { error } = await supabase.rpc('send_dm_message', {
         p_thread_id: openConversation,
-        p_body: body,
+        p_body: body || (mediaFile ? 'Shared media' : ''),
+        p_media_path: uploadedPath || null,
+        p_media_type: mediaType,
         p_idempotency_key: messageIdempotencyKey.current,
       });
-      if (error) throw error;
+      if (error) {
+        // A PostgREST response with an HTTP status is a definite rejection.
+        // A status-less transport error is ambiguous: keep the object for safe retry.
+        cleanupUploadedObject = typeof (error as { status?: unknown }).status === 'number';
+        throw error;
+      }
       messageIdempotencyKey.current = '';
-      setDraft(''); await loadMessages(openConversation);
+      setDraft(''); setMediaFile(null); await loadMessages(openConversation);
     } catch (error) {
+      if (uploadedPath && cleanupUploadedObject) await supabase.storage.from('direct-message-media').remove([uploadedPath]).catch(() => undefined);
       setMessageNotice(error instanceof Error ? error.message : 'Message could not be sent. Please try again.');
     } finally {
       sendingLock.current = false;
@@ -1166,7 +1216,7 @@ function MessagesFeature({ userId }: { userId: string }) {
       </section>}
     </div>
     <section className="chat-panel">
-      {openConversation ? <><header className="chat-header"><div className="request-avatar">🐼</div><div><strong>{conversationTitle(openConversation)}</strong><p>Only conversation members can read messages.</p>{datingTimerLabel && <small className={datingFreeRemaining > 0 ? 'dating-chat-timer active' : 'dating-chat-timer expired'}>{datingTimerLabel}</small>}</div><div className="chat-header-actions"><button className="text-action" onClick={() => void blockConversationUser()} disabled={busy}>Block</button><button className="text-action" onClick={() => {setOpenConversation(null);setMessages([]);}}>Close ×</button></div></header><Suspense fallback={<div className="empty-state">Loading call controls…</div>}><VipCallControls userId={userId} threadId={openConversation} otherName={conversationTitle(openConversation)} otherIsVip={vipMessageUserIds.has((requests.find(r => r.conversation_id === openConversation)?.sender_id === userId ? requests.find(r => r.conversation_id === openConversation)?.recipient_id : requests.find(r => r.conversation_id === openConversation)?.sender_id) || '')} /></Suspense><div className="chat-history">{messages.map(m => <div key={m.id} className={m.sender_id === userId ? 'chat-bubble mine' : 'chat-bubble'}><p>{m.body}</p><small>{new Date(m.created_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</small></div>)}{!messages.length && <div className="empty-state compact"><p>Say hello and start the conversation.</p></div>}</div><form className="chat-compose" onSubmit={sendMessage}><input value={draft} onChange={e => { if (e.target.value !== draft) messageIdempotencyKey.current = ''; setDraft(e.target.value); }} placeholder="Write a message…" maxLength={4000} required /><button className="primary-button" disabled={busy || !draft.trim()}>{busy ? 'Sending…' : 'Send ↗'}</button></form></> : <div className="chat-placeholder"><span>↗</span><h3>Your conversations live here.</h3><p>Choose a chat or accept a request to begin messaging.</p></div>}
+      {openConversation ? <><header className="chat-header"><div className="request-avatar">🐼</div><div><strong>{conversationTitle(openConversation)}</strong><p>Only conversation members can read messages.</p>{datingTimerLabel && <small className={datingFreeRemaining > 0 ? 'dating-chat-timer active' : 'dating-chat-timer expired'}>{datingTimerLabel}</small>}</div><div className="chat-header-actions"><button className="text-action" onClick={() => void blockConversationUser()} disabled={busy}>Block</button><button className="text-action" onClick={() => {setOpenConversation(null);setMessages([]);setMediaUrls({});}}>Close ×</button></div></header><Suspense fallback={<div className="empty-state">Loading call controls…</div>}><VipCallControls userId={userId} threadId={openConversation} otherName={conversationTitle(openConversation)} otherIsVip={vipMessageUserIds.has((requests.find(r => r.conversation_id === openConversation)?.sender_id === userId ? requests.find(r => r.conversation_id === openConversation)?.recipient_id : requests.find(r => r.conversation_id === openConversation)?.sender_id) || '')} /></Suspense><div className="chat-history">{messages.map(m => <div key={m.id} className={m.sender_id === userId ? 'chat-bubble mine' : 'chat-bubble'}><p>{m.body}</p>{m.media_path && <div className="direct-media-message">{mediaUrls[m.id]?.expiresAt > Date.now() ? <>{m.media_type === 'image' ? <img src={mediaUrls[m.id].url} alt="Shared attachment" /> : m.media_type === 'video' ? <video src={mediaUrls[m.id].url} controls /> : <audio src={mediaUrls[m.id].url} controls />}</> : <button type="button" className="text-action" onClick={() => void openDirectMedia(m)}>{mediaUrls[m.id] ? 'Refresh private attachment ↻' : 'Open private attachment ↗'}</button>}</div>}<small>{new Date(m.created_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</small></div>)}{!messages.length && <div className="empty-state compact"><p>Say hello and start the conversation.</p></div>}</div><form className="chat-compose" onSubmit={sendMessage}><label className="group-media-picker" title="Attach image, video or audio">＋<input type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,audio/mpeg,audio/mp4,audio/ogg,audio/webm" onChange={e => { const file = e.currentTarget.files?.[0] || null; if (file && file.size > 50 * 1024 * 1024) { setMessageNotice('Attachments must be 50 MB or smaller.'); setMediaFile(null); } else { setMediaFile(file); setMessageNotice(''); } }} /></label><input value={draft} onChange={e => { if (e.target.value !== draft) messageIdempotencyKey.current = ''; setDraft(e.target.value); }} placeholder={mediaFile ? mediaFile.name : 'Write a message…'} maxLength={4000} /><button className="primary-button" disabled={busy || (!draft.trim() && !mediaFile)}>{busy ? 'Sending…' : 'Send ↗'}</button></form></> : <div className="chat-placeholder"><span>↗</span><h3>Your conversations live here.</h3><p>Choose a chat or accept a request to begin messaging.</p></div>}
     </section>
   </section>;
 }
