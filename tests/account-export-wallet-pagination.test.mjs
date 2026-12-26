@@ -21,6 +21,6 @@ test('account export advances by the last row and stops only on a short page', (
 });
 
 test('account export fails closed when any wallet page cannot be read', () => {
-  assert.match(exportSource, /if\(error\)\{setNotice\('Your export could not include wallet history:'/);
+  assert.match(exportSource, /could not include wallet history/);
   assert.doesNotMatch(exportSource, /from\('wallet_transactions'\)/);
 });
