@@ -106,7 +106,16 @@ export default function VipCallControls({ userId, threadId, otherName, otherIsVi
       const offer=await pc.createOffer();await pc.setLocalDescription(offer);
       const saved=await supabase.rpc('set_vip_call_offer',{p_call_id:id,p_offer:offer});if(saved.error)throw saved.error;
       setActive({id,thread_id:threadId,caller_id:userId,recipient_id:'',call_type:type,status:'ringing',offer,answer:null});setStatus('ringing');
-    }catch(e){cleanup();setStatus('idle');setNotice(e instanceof Error?e.message:'Unable to start the call.');}
+    }catch(e){
+      const createdCallId=callIdRef.current;
+      if(createdCallId&&supabase){
+        // A call row may already be ringing if media setup or SDP publication fails.
+        // Best-effort server cleanup prevents a false incoming-call alert.
+        try{await supabase.rpc('end_vip_private_call',{p_call_id:createdCallId,p_status:'ended'});}catch{/* Local cleanup still proceeds if the network is unavailable. */}
+      }
+      callIdRef.current='';
+      cleanup();setActive(null);setStatus('idle');setNotice(e instanceof Error?e.message:'Unable to start the call.');
+    }
     finally{busyRef.current=false;}
   }
 
