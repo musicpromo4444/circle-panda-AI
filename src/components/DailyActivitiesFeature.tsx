@@ -56,7 +56,12 @@ export default function DailyActivitiesFeature({ userId, onReward, adminOnly = f
     else setJoinedCampaignIds(new Set(((entryResult.data??[]) as {campaign_id:string}[]).map(row=>row.campaign_id)));
     if (rewardResult.error) setNotice(rewardResult.error.message);
     else setRewards((rewardResult.data??[]) as ActivityReward[]);
-    setIsAdmin(adminOnly && Boolean(roleResult.data));
+    if (adminOnly && roleResult.error) {
+      setIsAdmin(false);
+      setNotice('Administrator access could not be verified. Please refresh and try again.');
+    } else {
+      setIsAdmin(adminOnly && Boolean(roleResult.data));
+    }
     setLoading(false);
   }
   useEffect(()=>{void load();},[userId]);
