@@ -174,9 +174,9 @@ export default function App() {
         const assigned = state?.schedule?.find(item=>item.day_number===Number(state?.current_day ?? 1)) ?? null;
         if (alive && assigned) setDailyActivityToday(assigned);
         const dayKeys = ['daily_login_sunday','daily_login_monday','daily_login_tuesday','daily_login_wednesday','daily_login_thursday','daily_login_friday','daily_login_saturday'];
-        const todayKey = dayKeys[new Date().getUTCDay()];
+        const todayWeekdayKey = dayKeys[new Date().getUTCDay()];
         const defaults:Record<string,number> = {daily_login_monday:5,daily_login_tuesday:10,daily_login_wednesday:5,daily_login_thursday:10,daily_login_friday:50,daily_login_saturday:50,daily_login_sunday:50};
-        const configuredAmount = Number(settings[todayKey] ?? defaults[todayKey] ?? 0);
+        const configuredAmount = Number(settings[todayWeekdayKey] ?? defaults[todayWeekdayKey] ?? 0);
         const { data: profile, error: profileError } = await client.from('profiles').select('timezone').eq('id', userId).maybeSingle();
         if (profileError) throw profileError;
         const timezone = getSafeTimeZone(profile?.timezone);
