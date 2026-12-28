@@ -55,3 +55,8 @@ test('daylight-saving transitions do not assume a fixed timezone offset', () => 
 test('invalid or missing saved timezone falls back to UTC in the database function', () => {
   assert.match(sql, /v_timezone is null or not exists[\s\S]*pg_catalog\.pg_timezone_names[\s\S]*v_timezone := 'UTC'/i);
 });
+test('daily-login reward amount selects the weekday in the saved member timezone', () => {
+  const app = readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
+  assert.match(app, /const timezone = getSafeTimeZone\(profile\?\.timezone\);[\s\S]*const todayWeekdayKey = dayKeys\[getCalendarDayIndex\(new Date\(\), timezone\)\];/);
+  assert.doesNotMatch(app, /todayWeekdayKey = dayKeys\[new Date\(\)\.getUTCDay\(\)\]/);
+});
