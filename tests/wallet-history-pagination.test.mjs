@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const migration = readFileSync(new URL('../supabase/migrations/20261225195300_secure_paginated_wallet_transaction_history.sql', import.meta.url), 'utf8');
+const migration = readFileSync(new URL('../supabase/migrations/20261225185422_secure_paginated_wallet_transaction_history.sql', import.meta.url), 'utf8');
 const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
 
 test('wallet history RPC is scoped to the authenticated member', () => {
