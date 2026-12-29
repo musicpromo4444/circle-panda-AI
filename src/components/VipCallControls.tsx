@@ -20,6 +20,7 @@ export default function VipCallControls({ userId, threadId, otherName, otherIsVi
   const callIdRef = useRef('');
   const appliedRef = useRef<Set<string>>(new Set());
   const busyRef = useRef(false);
+  const disconnectTimerRef = useRef<number|null>(null);
   const localVideoRef = useRef<HTMLVideoElement|null>(null);
   const remoteVideoRef = useRef<HTMLVideoElement|null>(null);
 
@@ -45,6 +46,7 @@ export default function VipCallControls({ userId, threadId, otherName, otherIsVi
   useEffect(()=>{if(remoteVideoRef.current&&remoteStream)remoteVideoRef.current.srcObject=remoteStream;},[remoteStream,status]);
 
   function cleanup(){
+    if(disconnectTimerRef.current!==null){window.clearTimeout(disconnectTimerRef.current);disconnectTimerRef.current=null;}
     pcRef.current?.close();pcRef.current=null;
     localRef.current?.getTracks().forEach(t=>t.stop());localRef.current=null;
     setRemoteStream(null);
@@ -57,7 +59,23 @@ export default function VipCallControls({ userId, threadId, otherName, otherIsVi
     pcRef.current=pc;
     pc.ontrack=e=>setRemoteStream(e.streams[0]??null);
     pc.onicecandidate=e=>{if(e.candidate&&supabase)void supabase.rpc('add_vip_call_candidate',{p_call_id:id,p_candidate:e.candidate.toJSON()});};
-    pc.onconnectionstatechange=()=>{if(pc.connectionState==='connected')setStatus('connected');if(pc.connectionState==='failed')setNotice('Call connection failed. Check your network and try again.');};
+    pc.onconnectionstatechange=()=>{
+      if(pc.connectionState==='connected'){
+        if(disconnectTimerRef.current!==null){window.clearTimeout(disconnectTimerRef.current);disconnectTimerRef.current=null;}
+        setStatus('connected');
+      }else if(pc.connectionState==='disconnected'){
+        if(disconnectTimerRef.current===null){
+          disconnectTimerRef.current=window.setTimeout(()=>{
+            disconnectTimerRef.current=null;
+            if(pcRef.current===pc&&pc.connectionState==='disconnected'){
+              void end('ended',id).then(()=>setNotice('The call ended because the connection could not be restored. Please start a new call.'));
+            }
+          },15000);
+        }
+      }else if(pc.connectionState==='failed'){
+        void end('ended',id).then(()=>setNotice('Call connection failed. Check your network and try again.'));
+      }
+    };
     return pc;
   }
 
