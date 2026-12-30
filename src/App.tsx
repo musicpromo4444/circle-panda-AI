@@ -173,14 +173,14 @@ export default function App() {
         const state = activityState as {current_day?:number;schedule?:Array<{day_number:number;title:string;description:string;icon:string;activity_key:string;reward_bc:number;is_ad_only:boolean;enabled:boolean;activity_enabled:boolean}>}|null;
         const assigned = state?.schedule?.find(item=>item.day_number===Number(state?.current_day ?? 1)) ?? null;
         if (alive && assigned) setDailyActivityToday(assigned);
-        const dayKeys = ['daily_login_sunday','daily_login_monday','daily_login_tuesday','daily_login_wednesday','daily_login_thursday','daily_login_friday','daily_login_saturday'];
-        const todayWeekdayKey = dayKeys[new Date().getUTCDay()];
-        const defaults:Record<string,number> = {daily_login_monday:5,daily_login_tuesday:10,daily_login_wednesday:5,daily_login_thursday:10,daily_login_friday:50,daily_login_saturday:50,daily_login_sunday:50};
-        const configuredAmount = Number(settings[todayWeekdayKey] ?? defaults[todayWeekdayKey] ?? 0);
         const { data: profile, error: profileError } = await client.from('profiles').select('timezone').eq('id', userId).maybeSingle();
         if (profileError) throw profileError;
         const timezone = getSafeTimeZone(profile?.timezone);
         if (alive) setDailyRewardTimezone(timezone);
+        const dayKeys = ['daily_login_sunday','daily_login_monday','daily_login_tuesday','daily_login_wednesday','daily_login_thursday','daily_login_friday','daily_login_saturday'];
+        const todayWeekdayKey = dayKeys[getCalendarDayIndex(new Date(), timezone)];
+        const defaults:Record<string,number> = {daily_login_monday:5,daily_login_tuesday:10,daily_login_wednesday:5,daily_login_thursday:10,daily_login_friday:50,daily_login_saturday:50,daily_login_sunday:50};
+        const configuredAmount = Number(settings[todayWeekdayKey] ?? defaults[todayWeekdayKey] ?? 0);
         const todayKey = getCalendarDateKey(new Date(), timezone);
         const { data: recentRewards, error: txError } = await client.from('wallet_transactions').select('amount,created_at')
           .eq('user_id', userId).eq('reason', 'reward:daily_login_reward')
