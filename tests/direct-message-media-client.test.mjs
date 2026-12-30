@@ -17,7 +17,7 @@ test('message attachment metadata is persisted through the authorized send RPC',
 });
 
 test('failed message sends remove the uploaded object and view-once media is not exposed', () => {
-  assert.match(app, /if \(uploadedPath\) await supabase\.storage\.from\('direct-message-media'\)\.remove/);
+  assert.match(app, /if \(uploadedPath && cleanupUploadedObject\) await supabase\.storage\.from\('direct-message-media'\)\.remove/);
   assert.match(app, /if \(!supabase \|\| !message\.media_path \|\| message\.view_once\) return/);
 });
 
