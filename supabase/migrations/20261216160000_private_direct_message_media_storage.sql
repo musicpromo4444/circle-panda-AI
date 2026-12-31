@@ -54,4 +54,11 @@ on storage.objects for delete to authenticated
 using (
   bucket_id = 'direct-message-media'
   and (storage.foldername(name))[1] = (select auth.uid())::text
+  -- Permit cleanup of failed-send orphans, but never let a sender revoke
+  -- media already referenced by a persisted message.
+  and not exists (
+    select 1
+    from public.messages m
+    where m.media_path = storage.objects.name
+  )
 );
