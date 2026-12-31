@@ -68,3 +68,65 @@ $function$;
 
 REVOKE ALL ON FUNCTION public.heartbeat_vip_private_call(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.heartbeat_vip_private_call(uuid) TO authenticated;
+
+-- A participant-triggered heartbeat can expire a call while the other member is
+-- still connected. If both clients disappear, lazily clear the stale active call
+-- on the next call attempt so it cannot permanently block the conversation.
+CREATE OR REPLACE FUNCTION public.start_vip_private_call(p_thread_id uuid, p_call_type text)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+DECLARE
+  v_uid uuid := auth.uid();
+  v_other uuid;
+  v_id uuid;
+  v_member_count integer;
+BEGIN
+  IF v_uid IS NULL THEN RAISE EXCEPTION 'Sign in is required'; END IF;
+  IF p_thread_id IS NULL THEN RAISE EXCEPTION 'A conversation is required'; END IF;
+  IF p_call_type NOT IN ('voice','video') THEN RAISE EXCEPTION 'Unsupported call type'; END IF;
+
+  SELECT pg_catalog.count(*) INTO v_member_count
+  FROM public.conversation_members cm WHERE cm.conversation_id=p_thread_id;
+  IF v_member_count <> 2 OR NOT EXISTS (
+    SELECT 1 FROM public.conversation_members own
+    WHERE own.conversation_id=p_thread_id AND own.user_id=v_uid
+  ) THEN RAISE EXCEPTION 'Private calls require a two-member conversation'; END IF;
+
+  SELECT cm.user_id INTO v_other FROM public.conversation_members cm
+  WHERE cm.conversation_id=p_thread_id AND cm.user_id<>v_uid;
+  IF v_other IS NULL THEN RAISE EXCEPTION 'Call recipient is not in this conversation'; END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM public.profiles p WHERE p.id=v_uid AND p.is_vip=true
+    AND (p.vip_expires_at IS NULL OR p.vip_expires_at>pg_catalog.now())) THEN
+    RAISE EXCEPTION 'An active VIP pass is required to call';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.profiles p WHERE p.id=v_other AND p.is_vip=true
+    AND (p.vip_expires_at IS NULL OR p.vip_expires_at>pg_catalog.now())) THEN
+    RAISE EXCEPTION 'VIP calls are available only between active VIP members';
+  END IF;
+
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_thread_id::text, 0));
+
+  UPDATE public.vip_private_calls SET status='missed',ended_at=pg_catalog.now()
+  WHERE thread_id=p_thread_id AND status='ringing'
+    AND created_at<pg_catalog.now()-interval '60 seconds';
+
+  UPDATE public.vip_private_calls c
+  SET status='ended',ended_at=pg_catalog.now()
+  WHERE c.thread_id=p_thread_id AND c.status='active'
+    AND LEAST(c.caller_heartbeat_at,c.recipient_heartbeat_at)
+      < pg_catalog.now()-interval '45 seconds';
+
+  IF EXISTS (SELECT 1 FROM public.vip_private_calls c
+    WHERE c.thread_id=p_thread_id AND c.status IN ('ringing','active')) THEN
+    RAISE EXCEPTION 'A call is already active for this conversation';
+  END IF;
+
+  INSERT INTO public.vip_private_calls(thread_id,caller_id,recipient_id,call_type)
+  VALUES(p_thread_id,v_uid,v_other,p_call_type) RETURNING id INTO v_id;
+  RETURN pg_catalog.jsonb_build_object('id',v_id,'status','ringing');
+END;
+$function$;
