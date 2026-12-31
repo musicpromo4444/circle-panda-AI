@@ -28,3 +28,10 @@ test('heartbeat RPC is executable by authenticated users only', () => {
   assert.match(migration, /REVOKE ALL ON FUNCTION public\.heartbeat_vip_private_call\(uuid\) FROM PUBLIC, anon/);
   assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.heartbeat_vip_private_call\(uuid\) TO authenticated/);
 });
+
+test('new call attempts lazily expire active calls after both clients disappear', () => {
+  assert.match(migration, /CREATE OR REPLACE FUNCTION public\.start_vip_private_call/);
+  assert.match(migration, /LEAST\(c\.caller_heartbeat_at,c\.recipient_heartbeat_at\)/);
+  assert.match(migration, /c\.status='active'/);
+  assert.match(migration, /interval '45 seconds'/);
+});
