@@ -20,7 +20,7 @@ test('heartbeat RPC updates only the authenticated call participant and checks b
 });
 
 test('active calls expire after 45 seconds without the other participant heartbeat', () => {
-  assert.equal((migration.match(/interval '45 seconds'/g) ?? []).length, 2);
+  assert.equal((migration.match(/interval '45 seconds'/g) ?? []).length, 3);
   assert.match(migration, /status='ended',ended_at=v_now/);
 });
 
