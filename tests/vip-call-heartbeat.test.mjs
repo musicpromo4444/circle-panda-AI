@@ -35,3 +35,14 @@ test('new call attempts lazily expire active calls after both clients disappear'
   assert.match(migration, /c\.status='active'/);
   assert.match(migration, /interval '45 seconds'/);
 });
+
+test('heartbeat columns are initialized for both participants on every new call', () => {
+  assert.match(migration, /ADD COLUMN caller_heartbeat_at timestamptz NOT NULL DEFAULT pg_catalog\.now\(\)/);
+  assert.match(migration, /ADD COLUMN recipient_heartbeat_at timestamptz NOT NULL DEFAULT pg_catalog\.now\(\)/);
+});
+
+test('heartbeat expiry does not install or depend on pg_cron', () => {
+  assert.doesNotMatch(migration, /CREATE\s+EXTENSION[^;]*pg_cron/i);
+  assert.doesNotMatch(migration, /cron\.schedule\s*\(/i);
+  assert.match(migration, /LEAST\(c\.caller_heartbeat_at,c\.recipient_heartbeat_at\)/);
+});
