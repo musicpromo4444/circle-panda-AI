@@ -46,3 +46,8 @@ test('heartbeat expiry does not install or depend on pg_cron', () => {
   assert.doesNotMatch(migration, /cron\.schedule\s*\(/i);
   assert.match(migration, /LEAST\(c\.caller_heartbeat_at,c\.recipient_heartbeat_at\)/);
 });
+
+test('call-start rejects null and unsupported call types before database writes', () => {
+  assert.match(migration, /IF p_call_type IS NULL OR p_call_type NOT IN \('voice','video'\) THEN[\s\S]*RAISE EXCEPTION 'Unsupported call type'/);
+  assert.ok(migration.indexOf('IF p_call_type IS NULL') < migration.indexOf('INSERT INTO public.vip_private_calls'));
+});
