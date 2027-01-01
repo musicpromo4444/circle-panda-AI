@@ -86,7 +86,9 @@ DECLARE
 BEGIN
   IF v_uid IS NULL THEN RAISE EXCEPTION 'Sign in is required'; END IF;
   IF p_thread_id IS NULL THEN RAISE EXCEPTION 'A conversation is required'; END IF;
-  IF p_call_type NOT IN ('voice','video') THEN RAISE EXCEPTION 'Unsupported call type'; END IF;
+  IF p_call_type IS NULL OR p_call_type NOT IN ('voice','video') THEN
+    RAISE EXCEPTION 'Unsupported call type';
+  END IF;
 
   SELECT pg_catalog.count(*) INTO v_member_count
   FROM public.conversation_members cm WHERE cm.conversation_id=p_thread_id;
