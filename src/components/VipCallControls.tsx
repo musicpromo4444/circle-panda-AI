@@ -146,8 +146,22 @@ export default function VipCallControls({ userId, threadId, otherName, otherIsVi
   useEffect(()=>{
     if(!active?.id||!pcRef.current||status==='ended')return;
     const id=active.id;const role=active.caller_id===userId?'caller':'recipient';
-    const timer=window.setInterval(()=>void applySignals(id,role).catch(e=>setNotice(e instanceof Error?e.message:'Call signaling failed.')),1200);
-    return()=>window.clearInterval(timer);
+    const signalTimer=window.setInterval(()=>void applySignals(id,role).catch(e=>setNotice(e instanceof Error?e.message:'Call signaling failed.')),1200);
+    let heartbeatBusy=false;
+    const heartbeatTimer=window.setInterval(async()=>{
+      if(heartbeatBusy||!supabase)return;
+      heartbeatBusy=true;
+      try{
+        const {data,error}=await supabase.rpc('heartbeat_vip_private_call',{p_call_id:id});
+        if(error)throw error;
+        if(data===false){
+          cleanup();setStatus('ended');setActive(null);callIdRef.current='';
+          setNotice('The call ended because the other participant disconnected.');
+        }
+      }catch(e){setNotice(e instanceof Error?e.message:'Call connection check failed.');}
+      finally{heartbeatBusy=false;}
+    },12000);
+    return()=>{window.clearInterval(signalTimer);window.clearInterval(heartbeatTimer);};
   },[active?.id,active?.caller_id,userId,status]);
 
   useEffect(()=>()=>cleanup(),[]);
