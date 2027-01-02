@@ -33,6 +33,7 @@ test('storage reads of one-time media require a successful recipient claim', () 
   assert.match(sql, /m\.view_once = true/);
   assert.match(sql, /v\.user_id = \(select auth\.uid\(\)\)/);
   assert.match(sql, /m\.sender_id <> \(select auth\.uid\(\)\)/);
+  assert.match(sql, /v\.claimed_at > now\(\) - interval '60 seconds'/);
 });
 
 test('migration documents short-lived signed URL requirement', () => {
