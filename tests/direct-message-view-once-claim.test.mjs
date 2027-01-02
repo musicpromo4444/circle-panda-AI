@@ -20,8 +20,8 @@ test('only authenticated conversation recipients can claim one-time direct or da
 
 test('claim records are private and RPC execution is authenticated-only', () => {
   assert.match(sql, /enable row level security/);
-  assert.match(sql, /grant select on table public\\.direct_message_media_views to authenticated/);
-  assert.match(sql, /using \\(user_id = \\(select auth\\.uid\\(\\)\\)\\)/);
+  assert.match(sql, /grant select on table public\.direct_message_media_views to authenticated/);
+  assert.match(sql, /using \\(user_id = \\(select auth\.uid\\(\\)\\)\\)/);
   assert.match(sql, /revoke all on table public\.direct_message_media_views from public, anon, authenticated/);
   assert.match(sql, /revoke all on function public\.claim_direct_message_media_view_once\(uuid\) from public, anon/);
   assert.match(sql, /grant execute on function public\.claim_direct_message_media_view_once\(uuid\) to authenticated/);
