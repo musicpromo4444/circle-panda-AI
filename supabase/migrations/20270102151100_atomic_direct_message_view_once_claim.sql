@@ -10,6 +10,10 @@ create table if not exists public.direct_message_media_views (
 
 alter table public.direct_message_media_views enable row level security;
 revoke all on table public.direct_message_media_views from public, anon, authenticated;
+grant select on table public.direct_message_media_views to authenticated;
+create policy "Members read only their own one-time media claims"
+on public.direct_message_media_views for select to authenticated
+using (user_id = (select auth.uid()));
 
 create or replace function public.claim_direct_message_media_view_once(p_message_id uuid)
 returns boolean
