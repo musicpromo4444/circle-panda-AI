@@ -981,6 +981,8 @@ function MessagesFeature({ userId }: { userId: string }) {
   const [vipMessageUserIds, setVipMessageUserIds] = useState<Set<string>>(() => new Set());
   const [conversations, setConversations] = useState<ChatConversation[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [viewOnceMediaUrls, setViewOnceMediaUrls] = useState<Record<string,{url:string;expiresAt:number}>>({});
+  const [viewOnceConsumed, setViewOnceConsumed] = useState<Set<string>>(() => new Set());
   const [openConversation, setOpenConversation] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [busyId, setBusyId] = useState('');
@@ -1050,12 +1052,16 @@ function MessagesFeature({ userId }: { userId: string }) {
     setOpenConversation(conversationId);
     setLastMessageSender(previous => ({ ...previous, [conversationId]: userId }));
     const [messageResult, readResult] = await Promise.all([
-      supabase.from('messages').select('id,conversation_id,sender_id,body,created_at')
+      supabase.from('messages').select('id,conversation_id,sender_id,body,created_at,media_type,media_path,view_once')
         .eq('conversation_id', conversationId).order('created_at', { ascending: true }).limit(200),
       supabase.rpc('mark_direct_thread_read', { p_thread_id: conversationId }),
     ]);
     if (messageResult.error) setMessageNotice(messageResult.error.message);
-    else setMessages((messageResult.data ?? []) as ChatMessage[]);
+    else {
+      setMessages((messageResult.data ?? []) as ChatMessage[]);
+      setViewOnceMediaUrls({});
+      setViewOnceConsumed(new Set());
+    }
     if (readResult.error) setMessageNotice(current => current || 'Messages opened, but read status could not be updated: ' + readResult.error.message);
   }
 
@@ -1123,6 +1129,27 @@ function MessagesFeature({ userId }: { userId: string }) {
     }
   }
 
+  async function openViewOnceMedia(message: ChatMessage) {
+    if (!supabase || !message.view_once || !message.media_path || message.sender_id === userId || viewOnceConsumed.has(message.id)) return;
+    setMessageNotice('');
+    try {
+      const { data: claimed, error: claimError } = await supabase.rpc('claim_direct_message_media_view_once', { p_message_id: message.id });
+      if (claimError) throw claimError;
+      if (claimed !== true) {
+        setViewOnceConsumed(current => new Set(current).add(message.id));
+        setMessageNotice('This one-time attachment has already been opened.');
+        return;
+      }
+      // A successful claim is irreversible. Request the short-lived URL immediately.
+      const { data, error } = await supabase.storage.from('direct-message-media').createSignedUrl(message.media_path, 60);
+      setViewOnceConsumed(current => new Set(current).add(message.id));
+      if (error || !data?.signedUrl) throw error || new Error('The one-time attachment could not be opened.');
+      setViewOnceMediaUrls(current => ({ ...current, [message.id]: { url: data.signedUrl, expiresAt: Date.now() + 55_000 } }));
+    } catch (error) {
+      setMessageNotice(error instanceof Error ? error.message : 'This one-time attachment could not be opened.');
+    }
+  }
+
   async function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!supabase || !openConversation || !draft.trim() || sendingLock.current) return;
@@ -1184,7 +1211,7 @@ function MessagesFeature({ userId }: { userId: string }) {
       </section>}
     </div>
     <section className="chat-panel">
-      {openConversation ? <><header className="chat-header"><div className="request-avatar">🐼</div><div><strong>{conversationTitle(openConversation)}</strong><p>Only conversation members can read messages.</p>{datingTimerLabel && <small className={datingFreeRemaining > 0 ? 'dating-chat-timer active' : 'dating-chat-timer expired'}>{datingTimerLabel}</small>}</div><div className="chat-header-actions"><button className="text-action" onClick={() => void blockConversationUser()} disabled={busy}>Block</button><button className="text-action" onClick={() => {setOpenConversation(null);setMessages([]);}}>Close ×</button></div></header><Suspense fallback={<div className="empty-state">Loading call controls…</div>}><VipCallControls userId={userId} threadId={openConversation} otherName={conversationTitle(openConversation)} otherIsVip={vipMessageUserIds.has((requests.find(r => r.conversation_id === openConversation)?.sender_id === userId ? requests.find(r => r.conversation_id === openConversation)?.recipient_id : requests.find(r => r.conversation_id === openConversation)?.sender_id) || '')} /></Suspense><div className="chat-history">{messages.map(m => <div key={m.id} className={m.sender_id === userId ? 'chat-bubble mine' : 'chat-bubble'}><p>{m.body}</p><small>{new Date(m.created_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</small></div>)}{!messages.length && <div className="empty-state compact"><p>Say hello and start the conversation.</p></div>}</div><form className="chat-compose" onSubmit={sendMessage}><input value={draft} onChange={e => { if (e.target.value !== draft) messageIdempotencyKey.current = ''; setDraft(e.target.value); }} placeholder="Write a message…" maxLength={4000} required /><button className="primary-button" disabled={busy || !draft.trim()}>{busy ? 'Sending…' : 'Send ↗'}</button></form></> : <div className="chat-placeholder"><span>↗</span><h3>Your conversations live here.</h3><p>Choose a chat or accept a request to begin messaging.</p></div>}
+      {openConversation ? <><header className="chat-header"><div className="request-avatar">🐼</div><div><strong>{conversationTitle(openConversation)}</strong><p>Only conversation members can read messages.</p>{datingTimerLabel && <small className={datingFreeRemaining > 0 ? 'dating-chat-timer active' : 'dating-chat-timer expired'}>{datingTimerLabel}</small>}</div><div className="chat-header-actions"><button className="text-action" onClick={() => void blockConversationUser()} disabled={busy}>Block</button><button className="text-action" onClick={() => {setOpenConversation(null);setMessages([]);}}>Close ×</button></div></header><Suspense fallback={<div className="empty-state">Loading call controls…</div>}><VipCallControls userId={userId} threadId={openConversation} otherName={conversationTitle(openConversation)} otherIsVip={vipMessageUserIds.has((requests.find(r => r.conversation_id === openConversation)?.sender_id === userId ? requests.find(r => r.conversation_id === openConversation)?.recipient_id : requests.find(r => r.conversation_id === openConversation)?.sender_id) || '')} /></Suspense><div className="chat-history">{messages.map(m => <div key={m.id} className={m.sender_id === userId ? 'chat-bubble mine' : 'chat-bubble'}><p>{m.body}</p>{m.media_path && m.view_once && m.sender_id !== userId && <div className="direct-media-message">{viewOnceMediaUrls[m.id]?.expiresAt > chatClock ? <>{m.media_type === 'image' ? <img src={viewOnceMediaUrls[m.id].url} alt="One-time attachment" /> : m.media_type === 'video' ? <video src={viewOnceMediaUrls[m.id].url} controls /> : m.media_type === 'audio' ? <audio src={viewOnceMediaUrls[m.id].url} controls /> : <span>Unsupported attachment type.</span>}</> : viewOnceConsumed.has(m.id) ? <span>Viewed · one-time attachment expired</span> : <button type="button" className="text-action" onClick={() => void openViewOnceMedia(m)}>Open once ↗</button>}</div>}<small>{new Date(m.created_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</small></div>)}{!messages.length && <div className="empty-state compact"><p>Say hello and start the conversation.</p></div>}</div><form className="chat-compose" onSubmit={sendMessage}><input value={draft} onChange={e => { if (e.target.value !== draft) messageIdempotencyKey.current = ''; setDraft(e.target.value); }} placeholder="Write a message…" maxLength={4000} required /><button className="primary-button" disabled={busy || !draft.trim()}>{busy ? 'Sending…' : 'Send ↗'}</button></form></> : <div className="chat-placeholder"><span>↗</span><h3>Your conversations live here.</h3><p>Choose a chat or accept a request to begin messaging.</p></div>}
     </section>
   </section>;
 }
