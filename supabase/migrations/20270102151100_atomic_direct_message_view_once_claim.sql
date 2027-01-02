@@ -77,5 +77,6 @@ using (
       and m.view_once = true
       and m.sender_id <> (select auth.uid())
       and v.user_id = (select auth.uid())
+      and v.claimed_at > now() - interval '60 seconds'
   )
 );
